@@ -41,6 +41,13 @@ class PoseidonWebViewClient(private val c: BrowserController, private val tab: B
     }
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        val blocked = decide(view, request)
+        // Navigation acceptée vers un autre site : agent utilisateur (mobile / ordinateur) de ce site.
+        if (!blocked && request.isForMainFrame) c.syncDesktop(tab, view, request.url.toString())
+        return blocked
+    }
+
+    private fun decide(view: WebView, request: WebResourceRequest): Boolean {
         val uri = request.url
         val url = uri.toString()
         val scheme = uri.scheme?.lowercase() ?: return false

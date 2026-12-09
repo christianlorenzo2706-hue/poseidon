@@ -32,6 +32,8 @@ class TabManager(private val sessionDao: TabSessionDao) {
     var onLiveChanged: (() -> Unit)? = null
     var onSessionChanged: (() -> Unit)? = null
     var onLastPrivateClosed: (() -> Unit)? = null
+    /** Appelé juste avant un chargement demandé par l'utilisateur (agent utilisateur du site de destination). */
+    var beforeLoad: ((BrowserTab, WebView, String) -> Unit)? = null
 
     val current: BrowserTab? get() = tabs.getOrNull(currentIndex)
     var revision by mutableIntStateOf(0)
@@ -101,6 +103,7 @@ class TabManager(private val sessionDao: TabSessionDao) {
             trimLiveTabs()
             return
         }
+        beforeLoad?.invoke(tab, wv, url)
         wv.loadUrl(url)
     }
 

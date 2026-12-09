@@ -144,6 +144,18 @@ private fun GeneralSettings(container: AppContainer) {
     }
     SectionTitle("Affichage")
     SwitchRow("Garder l'écran allumé", "Pratique pendant la lecture (consomme plus de batterie)", s.keepScreenOn) { scope.launch { repo.setKeepScreenOn(it) } }
+    SectionTitle("Version pour ordinateur")
+    SwitchRow("Version pour ordinateur par défaut", "Appliquée aux sites sans choix mémorisé. Le menu de chaque onglet permet de la changer pour le site affiché (choix mémorisé par site, sauf en navigation privée).", s.desktopDefault) {
+        scope.launch { repo.setDesktopDefault(it) }
+    }
+    val remembered = s.desktopHosts.size + s.mobileHosts.size
+    SettingRow(
+        "Sites mémorisés : $remembered",
+        if (remembered == 0) "Aucun choix mémorisé" else "Ordinateur : ${s.desktopHosts.sorted().joinToString().ifEmpty { "—" }}\nMobile : ${s.mobileHosts.sorted().joinToString().ifEmpty { "—" }}",
+        onClick = if (remembered > 0) ({ scope.launch { repo.clearDesktopSites(); container.browser.message("Choix par site oubliés") } }) else null
+    )
+    if (remembered > 0) Text("Appuyez sur la ligne ci-dessus pour oublier ces choix.", style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
 }
 
 @Composable

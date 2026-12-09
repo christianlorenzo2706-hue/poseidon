@@ -36,6 +36,13 @@ class BrowserTab(
     var blockedRedirect by mutableStateOf<BlockedRedirect?>(null)
     var arianeTarget by mutableStateOf<ArianeResolver.Target?>(null)
     var suspended by mutableStateOf(false)
+    /** Version pour ordinateur active dans cet onglet. */
+    var desktop by mutableStateOf(false)
+    /** Choix explicite de l'utilisateur pour [desktopOverrideHost] (prioritaire sur les réglages). */
+    var desktopOverride: Boolean? = null
+    var desktopOverrideHost: String? = null
+    /** Le prochain chargement ignore le cache HTTP (changement d'agent utilisateur). */
+    var bypassCacheOnce = false
 
     /** WebView vivante, ou null si l'onglet est en veille / jamais chargé. */
     var webView: WebView? = null

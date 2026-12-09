@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
@@ -251,6 +252,10 @@ fun MainMenu(container: AppContainer, tab: BrowserTab?, onPanel: (Panel) -> Unit
             Spacer(Modifier.height(8.dp))
             HorizontalDivider()
             MenuRow(Icons.Default.AutoStories, "Mode lecture (images de la page)", enabled = hasPage && tab?.webView != null) { onReader() }
+            MenuCheckRow(Icons.Default.Computer, "Version pour ordinateur", checked = tab?.desktop == true, enabled = hasPage && tab?.webView != null) {
+                tab?.let { t -> browser.setDesktop(t, !t.desktop) }
+                onDismiss()
+            }
             MenuRow(Icons.Default.History, "Historique") { onPanel(Panel.HISTORY) }
             MenuRow(Icons.Default.Bookmarks, "Favoris") { onPanel(Panel.BOOKMARKS) }
             MenuRow(Icons.Default.Download, "Téléchargements") { onPanel(Panel.DOWNLOADS) }
@@ -275,6 +280,17 @@ private fun MenuTile(icon: ImageVector, label: String, enabled: Boolean = true, 
         }
         Spacer(Modifier.height(4.dp))
         Text(label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2)
+    }
+}
+
+@Composable
+private fun MenuCheckRow(icon: ImageVector, label: String, checked: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+        Spacer(Modifier.width(18.dp))
+        Text(label, Modifier.weight(1f), color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
+        androidx.compose.material3.Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+        Spacer(Modifier.width(8.dp))
     }
 }
 

@@ -258,8 +258,16 @@ fun BrowserScreen(container: AppContainer, activity: FragmentActivity) {
 private fun WebViewHost(container: AppContainer, tab: BrowserTab?) {
     val live = container.tabs.liveRevision
     val tabId = tab?.id
+    val browser = container.browser
     AndroidView(
-        factory = { ctx -> FrameLayout(ctx) },
+        factory = { ctx ->
+            FrameLayout(ctx).apply {
+                // Taille réelle de la zone web : connue du contrôleur avant la création de toute nouvelle WebView.
+                addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
+                    if (r - l > 0 && b - t > 0) { browser.viewportW = r - l; browser.viewportH = b - t }
+                }
+            }
+        },
         modifier = Modifier.fillMaxSize(),
         update = { frame ->
             @Suppress("UNUSED_VARIABLE") val trigger = live to tabId

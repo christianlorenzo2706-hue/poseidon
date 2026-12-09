@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.poseidon.browser.adblock.BlockModule
 import com.poseidon.browser.browser.SearchEngine
@@ -53,7 +54,11 @@ data class AppSettings(
     /** Luminosité de la fenêtre du lecteur, -1 = luminosité système. */
     val readerBrightness: Float = -1f,
     val readerRememberPosition: Boolean = true,
-    val readerTapZones: Boolean = true
+    val readerTapZones: Boolean = true,
+    /** « Version pour ordinateur » par défaut pour les sites sans choix mémorisé. */
+    val desktopDefault: Boolean = false,
+    val desktopHosts: Set<String> = emptySet(),
+    val mobileHosts: Set<String> = emptySet()
 ) {
     /** Module actif globalement (activé et non suspendu temporairement) à l'instant [now]. */
     fun moduleActive(m: BlockModule, now: Long): Boolean =
@@ -94,6 +99,9 @@ class SettingsRepository(private val context: Context) {
         val readerBrightness = floatPreferencesKey("reader_brightness")
         val readerRemember = booleanPreferencesKey("reader_remember")
         val readerTapZones = booleanPreferencesKey("reader_tap_zones")
+        val desktopDefault = booleanPreferencesKey("desktop_default")
+        val desktopHosts = stringSetPreferencesKey("desktop_hosts")
+        val mobileHosts = stringSetPreferencesKey("mobile_hosts")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -128,7 +136,10 @@ class SettingsRepository(private val context: Context) {
             readerPreload = p[K.readerPreload] ?: d.readerPreload,
             readerBrightness = p[K.readerBrightness] ?: d.readerBrightness,
             readerRememberPosition = p[K.readerRemember] ?: d.readerRememberPosition,
-            readerTapZones = p[K.readerTapZones] ?: d.readerTapZones
+            readerTapZones = p[K.readerTapZones] ?: d.readerTapZones,
+            desktopDefault = p[K.desktopDefault] ?: d.desktopDefault,
+            desktopHosts = p[K.desktopHosts] ?: emptySet(),
+            mobileHosts = p[K.mobileHosts] ?: emptySet()
         )
     }
 
@@ -174,4 +185,14 @@ class SettingsRepository(private val context: Context) {
     suspend fun setReaderBrightness(v: Float) = set(K.readerBrightness, v)
     suspend fun setReaderRememberPosition(v: Boolean) = set(K.readerRemember, v)
     suspend fun setReaderTapZones(v: Boolean) = set(K.readerTapZones, v)
+    suspend fun setDesktopDefault(v: Boolean) = set(K.desktopDefault, v)
+    suspend fun rememberDesktop(host: String, desktop: Boolean) = context.dataStore.edit {
+        val (d, m) = com.poseidon.browser.browser.DesktopPolicy.remember(host, desktop, it[K.desktopHosts] ?: emptySet(), it[K.mobileHosts] ?: emptySet())
+        it[K.desktopHosts] = d
+        it[K.mobileHosts] = m
+    }
+    suspend fun clearDesktopSites() = context.dataStore.edit {
+        it.remove(K.desktopHosts)
+        it.remove(K.mobileHosts)
+    }
 }

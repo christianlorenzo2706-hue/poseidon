@@ -93,7 +93,14 @@ class BrowserController(
     private val docStartSupported by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) }
     private val messageListenerSupported by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) }
     private val pageScript: String by lazy { app.assets.open("js/poseidon.js").bufferedReader().use { it.readText() } }
+    private val desktopScript: String by lazy { app.assets.open("js/desktop.js").bufferedReader().use { it.readText() } }
+    /** Agent utilisateur par défaut de la WebView du téléphone (sert à connaître la version de Chrome). */
+    private val webViewDefaultUa: String by lazy { WebSettings.getDefaultUserAgent(app) }
     private val main = Handler(Looper.getMainLooper())
+
+    /** Taille réelle de la zone web, mesurée par l'hôte Compose (0 tant qu'inconnue). */
+    var viewportW = 0
+    var viewportH = 0
 
     // Rappels fournis par l'activité
     var fileChooser: ((ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams) -> Boolean)? = null
@@ -116,6 +123,7 @@ class BrowserController(
             settingsRepo.settings.collect { applySettings(it) }
         }
         tabs.onSessionChanged = { scheduleSessionSave() }
+        tabs.beforeLoad = { tab, wv, url -> syncDesktop(tab, wv, url) }
         tabs.onLastPrivateClosed = { main.postDelayed({ cleanupPrivateProfile() }, 500) }
         ariane.start { tabs.current?.let { ariane.refresh(it) } }
         registerNetwork()
@@ -204,7 +212,8 @@ class BrowserController(
             ProfileStore.getInstance().getOrCreateProfile(PRIVATE_PROFILE)
             WebViewCompat.setProfile(wv, PRIVATE_PROFILE)
         }
-        configure(wv, tab.isPrivate)
+        tab.desktop = wantsDesktop(tab, DomainUtils.hostOf(tab.url))
+        configure(wv, tab.isPrivate, tab.desktop)
         wv.webViewClient = PoseidonWebViewClient(this, tab)
         wv.webChromeClient = PoseidonChromeClient(this, tab)
         wv.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
@@ -216,7 +225,65 @@ class BrowserController(
             if (ev.actionMasked == MotionEvent.ACTION_UP) tab.lastUserGestureAt = System.currentTimeMillis()
             false
         }
+        prelayout(wv, context)
         return wv
+    }
+
+    /**
+     * Donne à la WebView sa vraie taille AVANT le premier chargement. Une WebView créée hors écran
+     * (largeur 0) puis chargée calcule sa fenêtre de mise en page et son zoom initial avec une largeur
+     * fausse : la page apparaît minuscule dans un coin (le résultat dépend de la course entre le
+     * chargement réseau et l'attache à l'écran). Une fois attachée, la vraie taille est appliquée.
+     */
+    private fun prelayout(wv: WebView, context: Context) {
+        val dm = context.resources.displayMetrics
+        val w = if (viewportW > 0) viewportW else dm.widthPixels
+        val h = if (viewportH > 0) viewportH else (dm.heightPixels * 0.8f).toInt()
+        wv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        wv.layout(0, 0, w, h)
+    }
+
+    // ---------------- Version pour ordinateur ----------------
+
+    private fun wantsDesktop(tab: BrowserTab, host: String?): Boolean {
+        if (tab.desktopOverride != null && tab.desktopOverrideHost == host) return tab.desktopOverride!!
+        val s = settings
+        return DesktopPolicy.resolve(host, s.desktopDefault, s.desktopHosts, s.mobileHosts)
+    }
+
+    private fun applyUa(wv: WebView, desktop: Boolean) {
+        wv.settings.userAgentString = UserAgents.forMode(desktop, webViewDefaultUa)
+        wv.settings.useWideViewPort = true
+        wv.settings.loadWithOverviewMode = true
+    }
+
+    /** Avant une navigation vers [url] : applique l'agent utilisateur voulu pour ce site. */
+    internal fun syncDesktop(tab: BrowserTab, wv: WebView, url: String) {
+        if (!url.startsWith("http")) return
+        val host = DomainUtils.hostOf(url)
+        if (tab.desktopOverrideHost != host) { tab.desktopOverride = null; tab.desktopOverrideHost = null }
+        val want = wantsDesktop(tab, host)
+        if (want != tab.desktop) {
+            tab.desktop = want
+            applyUa(wv, want)
+        }
+    }
+
+    /** Case « Version pour ordinateur » du menu : change l'agent utilisateur de l'onglet et recharge la page. */
+    fun setDesktop(tab: BrowserTab, on: Boolean) {
+        val wv = tab.webView ?: return
+        val url = (wv.url ?: tab.url).takeIf { it.startsWith("http") } ?: return
+        val host = DomainUtils.hostOf(url)
+        tab.desktopOverride = on
+        tab.desktopOverrideHost = host
+        tab.desktop = on
+        applyUa(wv, on)
+        if (!tab.isPrivate && host != null) scope.launch { settingsRepo.rememberDesktop(host, on) }
+        tab.error = null
+        tab.bypassCacheOnce = true
+        wv.settings.cacheMode = WebSettings.LOAD_NO_CACHE
+        wv.loadUrl(url)
+        message(if (on) "Version pour ordinateur activée" else "Version mobile rétablie")
     }
 
     private fun handleLongPress(wv: WebView, tab: BrowserTab): Boolean {
@@ -254,12 +321,14 @@ class BrowserController(
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun configure(wv: WebView, isPrivate: Boolean) {
+    private fun configure(wv: WebView, isPrivate: Boolean, desktop: Boolean) {
         wv.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
+            // Comme Chrome : respecte le viewport de la page, ou 980 px réduits à l'écran sans viewport.
             loadWithOverviewMode = true
             useWideViewPort = true
+            userAgentString = UserAgents.forMode(desktop, webViewDefaultUa)
             builtInZoomControls = true
             displayZoomControls = false
             setSupportZoom(true)
@@ -282,7 +351,10 @@ class BrowserController(
             WebViewCompat.addWebMessageListener(wv, "poseidonBridge", setOf("*")) { _: WebView, message: WebMessageCompat, _: Uri, _: Boolean, reply: JavaScriptReplyProxy ->
                 handleBridgeMessage(tab, message.data, reply)
             }
-            if (docStartSupported) WebViewCompat.addDocumentStartJavaScript(wv, pageScript, setOf("*"))
+            if (docStartSupported) {
+                WebViewCompat.addDocumentStartJavaScript(wv, pageScript, setOf("*"))
+                WebViewCompat.addDocumentStartJavaScript(wv, desktopScript, setOf("*"))
+            }
         } else {
             wv.addJavascriptInterface(JsBridge(this, tab), "poseidonBridge")
         }
@@ -312,6 +384,7 @@ class BrowserController(
     /** Injection de secours quand la WebView ne prend pas en charge les scripts de début de document. */
     private fun injectPageScriptIfNeeded(tab: BrowserTab, wv: WebView) {
         val cfg = adBlock.pageConfigJson(DomainUtils.hostOf(tab.url))
+        if (tab.desktop && !docStartSupported) wv.evaluateJavascript(desktopScript, null)
         if (!docStartSupported || !messageListenerSupported) {
             wv.evaluateJavascript("$pageScript\n;window.__poseidon&&window.__poseidon.configure($cfg);", null)
         }
@@ -332,10 +405,15 @@ class BrowserController(
     }
 
     fun onPageCommitVisible(tab: BrowserTab, wv: WebView) {
+        if (tab.desktop && !docStartSupported) wv.evaluateJavascript(desktopScript, null)
         restoreScroll(tab, wv)
     }
 
     fun onPageFinished(tab: BrowserTab, wv: WebView, url: String) {
+        if (tab.bypassCacheOnce) {
+            tab.bypassCacheOnce = false
+            wv.settings.cacheMode = if (tab.isPrivate && !privateIsolation) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
+        }
         tab.isLoading = false
         tab.progress = 100
         if (url.startsWith("http")) tab.url = url
