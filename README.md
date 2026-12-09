@@ -248,6 +248,8 @@ Listes de filtrage intégrées : EasyList et EasyPrivacy (© EasyList authors, G
   - Détection des bulles heuristique : les bulles non fermées, très stylisées, ou le texte posé directement sur un dessin peuvent être ignorés ou laissés en original ; onomatopées non traduites.
   - « Tracer une zone » (Sélectif) seulement en mode pages, pas en webtoon (en webtoon : toucher une bulle).
   - L'OCR japonais vertical de ML Kit peut mal lire les petits kana (furigana) ; textes manuscrits rarement reconnus.
+  - Observé en test : ML Kit hors ligne renvoie parfois une phrase inchangée (« IS ANYONE THERE? » restée en anglais malgré le passage en casse de phrase) ; l'OCR japonais a mal lu une bulle (traduction fausse) ; une petite trace de ponctuation japonaise (« 。 ») peut rester après nettoyage.
+  - Une page de dessin sans texte relance la détection d'écriture (4 passes OCR) si la langue d'origine est « Automatique » ; choisir la langue d'origine évite ce coût.
   - Modèles OCR inclus dans l'APK (fonctionne sans services Google et immédiatement hors ligne), au prix d'un APK plus lourd.
 - Lecteur : les images dessinées dans un `<canvas>` ou chargées en `blob:` ne sont pas extractibles (utiliser la capture). Les images servies uniquement à la WebView par un mécanisme non reproductible (jeton éphémère en JavaScript, en-têtes spécifiques) peuvent être refusées par le serveur : le lecteur affiche alors l'erreur HTTP ; la capture reste possible.
 - Lecteur : la détection se fait sur les images déjà présentes dans le DOM ; un site qui n'insère les pages suivantes qu'au défilement n'expose que celles déjà insérées (faire défiler la page puis relancer, ou utiliser la capture de toute la page).
