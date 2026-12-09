@@ -2,13 +2,13 @@
 
 Poséidon est un navigateur Android moderne, rapide et sécurisé, pensé pour la lecture de mangas, manhwas, manhuas et BD en ligne.
 
+> **Version 0.3.0 — phase 3 Hermès** : traduction des bulles dans le lecteur plein écran (OCR sur l'appareil, traduction hors ligne ou en ligne avec votre clé, rendu dans la bulle, image d'origine jamais modifiée), « Ouvrir des images » / « Ouvrir un dossier d'images » de l'appareil. Base de données migrée 2 → 3 (glossaire), données conservées.
 > **Version 0.2.2** : diagnostic d'affichage (mode développeur), bascules d'isolation, « Ajuster l'image à l'écran », desktop.js limité à la version pour ordinateur.
 > **Version 0.2.1** : WebView dimensionnée avant le premier chargement, agent Chrome et « Version pour ordinateur ».
 > **Version 0.2.0 — phases 1 et 2** : navigateur, onglets, bloqueur modulaire, verrouillage, Ariane, **lecteur d'images plein écran et panneau de lecture rapide**.
-> La traduction Hermès (phase 3) n'est **pas encore incluse** : aucun bouton ni réglage factice ne la représente dans l'application.
 > La v0.2.0 s'installe par-dessus la v0.1.0 (même signature) ; vos données sont conservées (migration de base 1 → 2).
 
-## Fonctionnalités opérationnelles (v0.2.2)
+## Fonctionnalités opérationnelles (v0.3.0)
 
 ### Navigation
 - Barre d'adresse intelligente : adresse ou recherche détectée automatiquement, suggestions issues de l'historique et des favoris.
@@ -98,6 +98,24 @@ Discret et entièrement masquable (appui au centre de l'image ; il se masque seu
 - **Luminosité** de la fenêtre (curseur) ou luminosité système ; la luminosité du système n'est jamais modifiée.
 - **Écran toujours allumé**.
 - **Page d'origine** : ferme le lecteur et fait défiler la page web jusqu'à l'image en cours.
+
+### Hermès — traduction des mangas (v0.3.0)
+Hermès travaille dans le lecteur plein écran, sur le **fichier d'origine** de chaque page (jamais sur l'image réduite affichée).
+- **Chaîne** : OCR local (ML Kit Text Recognition v2, modèles latin, japonais, coréen et chinois **inclus dans l'APK**, aucun service Google requis) → regroupement des lignes en bulles et ordre de lecture (japonais vertical : colonnes de droite à gauche ; bulles de droite à gauche en manga) → contour de la bulle par remplissage (flood fill) → identification de la langue (ML Kit Language ID) → traduction → nettoyage → mise en page.
+- **Nettoyage** : seuls les pixels d'encre du texte d'origine sont repeints, avec le fond voisin (remplissage progressif), et jamais au-delà de l'intérieur de la bulle. Aucun rectangle opaque, aucun redessin génératif.
+- **Mise en page** : texte placé dans la forme réelle de la bulle (largeur disponible ligne par ligne), taille de police automatique, retour à la ligne, taille minimale lisible. Si la traduction ne tient pas : en ligne, le modèle reçoit une longueur maximale par bulle ; sinon, la bulle n'est pas nettoyée et une **pastille « T »** s'affiche ; un appui ouvre la traduction complète.
+- **Calque réversible** : la traduction est un calque dessiné par-dessus l'image, qui suit le zoom et le déplacement sans nouvelle analyse. Bascule instantanée **original / traduction** (panneau ou pastille « Traduit » en bas à gauche).
+- **Onomatopées et texte hors bulle** ignorés par défaut (grands caractères stylisés, texte non entouré d'une bulle fermée) ; option « Traduire aussi le texte hors des bulles » (cartouches).
+- **Modes** : Original (aucune analyse), **Automatique** (page affichée dès qu'elle est chargée, puis 1 à 2 pages suivantes préparées), **Manuel** (« Traduire la page »), **Sélectif** (toucher une bulle, ou « Tracer une zone » en mode pages).
+- **Hors ligne** (par défaut) : ML Kit Translate sur l'appareil ; écran **Réglages → Hermès → Modèles hors ligne** : liste des langues, téléchargement (Wi-Fi seulement si souhaité), suppression, taille mesurée sur l'appareil. Aucun téléchargement implicite : un modèle manquant est signalé.
+- **En ligne (facultatif)** avec **votre propre clé** : DeepL (contexte des pages précédentes, glossaire protégé), ou un service compatible OpenAI (adresse et modèle au choix ; traduction contextuelle : pages précédentes du chapitre + glossaire + longueur maximale par bulle). La clé est chiffrée par l'Android Keystore. **Seul le texte reconnu est envoyé, jamais l'image.** Le mode actif est toujours affiché (« Hors ligne · ML Kit », « En ligne · DeepL »…). Sans réseau, repli automatique hors ligne si les modèles sont installés.
+- **Glossaire par série** (panneau → Glossaire) : terme d'origine → traduction imposée (ou conservée telle quelle pour un nom propre). Hors ligne, les termes sont protégés par des jetons pendant la traduction.
+- **Panneau rapide** : Hermès activé/désactivé, mode, langue de traduction (français par défaut), voir l'original / la traduction, traduire la page (Manuel), tracer une zone (Sélectif), nouvelle tentative, glossaire, et une ligne d'état réelle (moteur, langues, nombre de bulles, bulles ignorées, erreur).
+- **Ressources** : une seule page analysée à la fois, hors du fil principal ; page affichée prioritaire ; changement rapide de page = traitements abandonnés annulés, et un résultat n'est appliqué que si la page affichée est toujours la même (clé = empreinte SHA-256 du contenu) ; aucune analyse au zoom ou au déplacement ; aucune analyse quand Hermès est désactivé ou en mode Original (modèles libérés après 5–20 s) ; appareil à faible mémoire : au plus 1 page préparée et analyse à résolution réduite ; mémoire faible du système : pas de préchargement, caches vidés. Cache mémoire (6–16 pages) + cache disque des traductions avec taille maximale (32 à 256 Mo) et vidage dans Réglages → Hermès.
+- **Erreurs** : OCR ou traduction en échec = message dans la ligne d'état, la page reste lisible et le navigateur utilisable ; « Nouvelle tentative » ; au retour du réseau, les pages en échec sont relancées.
+
+### Ouvrir des images de l'appareil (v0.3.0)
+Menu → **Ouvrir des images de l'appareil** (sélecteur système, sélection multiple) ou **Ouvrir un dossier d'images** (dossier choisi dans le sélecteur, images triées par nom avec ordre naturel). Aucune autorisation de stockage : seuls les fichiers choisis sont lus, copiés dans le cache privé du lecteur.
 
 ### Cache et performances
 - Taille réelle du cache, vidage manuel, taille maximale (64 Mo à 1 Go) appliquée automatiquement en arrière-plan.

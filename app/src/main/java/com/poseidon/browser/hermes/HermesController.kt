@@ -434,6 +434,7 @@ class HermesController(
         val fit = analyzer.fit(translated, g, info.width)
         val patch = if (fit.fits) analyzer.cleanPatch(info, g, name) else null
         val light = g.background >= 128
+        if (com.poseidon.browser.BuildConfig.DEBUG) Log.d("Hermes", "render ${g.id} '$translated' fits=${fit.fits} size=${fit.size} lines=${fit.lines.size} patch=${patch?.first}")
         return RenderedBubble(
             groupId = g.id, original = g.text, translated = translated,
             patchBox = patch?.first, patchFile = patch?.second?.path,
