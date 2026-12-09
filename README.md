@@ -141,6 +141,10 @@ com.poseidon.browser
 ├── ariane/     Système Ariane : ArianeDetector et ArianeResolver (purs), ArianeManager
 ├── reader/     Lecteur : ImageDetection et ReaderMath (purs), ReaderImageLoader, ReaderController
 │               + assets/js/reader_extract.js (détection des images du chapitre)
+├── hermes/     Hermès : logique pure (BubbleGrouper, BubbleDetector, TextFitter, Glossary,
+│               PageWorkQueue, Inpaint, HermesKeys), HermesController (file, caches, moteurs)
+│               ocr/ (ML Kit), translation/ (ML Kit, DeepL, compatible OpenAI),
+│               rendering/ (PageAnalyzer, HermesOverlay)
 ├── cache/      Gestionnaire de cache
 ├── data/       Room (historique, favoris, statistiques, sites, Ariane, session, téléchargements)
 │               et DataStore (préférences)
@@ -213,15 +217,28 @@ python3 tools/build_filters.py /tmp/l
 | androidx.datastore:datastore-preferences | 1.1.1 | Préférences |
 | com.davemorrissey.labs:subsampling-scale-image-view-androidx | 3.10.0 | Lecteur : zoom et décodage par tuiles (Apache 2.0) |
 | kotlinx-coroutines-android | 1.9.0 | Traitements asynchrones |
+| kotlinx-coroutines-play-services | 1.9.0 | `await` sur les tâches ML Kit |
+| com.google.mlkit:text-recognition (+ -japanese, -korean, -chinese) | 16.0.1 | Hermès : OCR sur l'appareil, modèles inclus dans l'APK |
+| com.google.mlkit:language-id | 17.0.6 | Hermès : identification de la langue |
+| com.google.mlkit:translate | 17.0.3 | Hermès : traduction hors ligne (modèles téléchargés à la demande, ~30–45 Mo par langue) |
+| androidx.documentfile | 1.0.1 | Ouverture d'un dossier d'images |
 | junit | 4.13.2 | Tests unitaires |
+| org.json:json, kotlinx-coroutines-test | 20240303, 1.9.0 | Tests unitaires (JVM) |
 
 Moteur web : Android System WebView (Chromium), mis à jour par le Play Store.
 
 Listes de filtrage intégrées : EasyList et EasyPrivacy (© EasyList authors, GPLv3 / CC BY-SA 3.0, <https://easylist.to>) et la liste de serveurs publicitaires de Peter Lowe (<https://pgl.yoyo.org/adservers/>).
 
-## Limites connues (v0.2.2)
+## Limites connues (v0.3.0)
 
-- **Pas encore inclus** : Hermès OCR + traduction (phase 3) — donc pas de bouton de langue, de traduction ni « afficher l'original » au sens traduction dans le panneau rapide.
+- **Hermès** :
+  - Testé sur émulateur uniquement avec des **pages de manga synthétiques** (bulles anglaises et japonaises verticales générées) ouvertes depuis l'appareil ; non vérifié sur de vraies pages de sites ni sur le téléphone.
+  - Moteurs en ligne (DeepL, compatible OpenAI) **non testés avec de vraies clés** ; seul le moteur hors ligne ML Kit a été vérifié.
+  - Qualité de la traduction hors ligne limitée (ML Kit traduit bulle par bulle, sans contexte ; les jeux de mots et le ton ne sont pas conservés).
+  - Détection des bulles heuristique : les bulles non fermées, très stylisées, ou le texte posé directement sur un dessin peuvent être ignorés ou laissés en original ; onomatopées non traduites.
+  - « Tracer une zone » (Sélectif) seulement en mode pages, pas en webtoon (en webtoon : toucher une bulle).
+  - L'OCR japonais vertical de ML Kit peut mal lire les petits kana (furigana) ; textes manuscrits rarement reconnus.
+  - Modèles OCR inclus dans l'APK (fonctionne sans services Google et immédiatement hors ligne), au prix d'un APK plus lourd.
 - Lecteur : les images dessinées dans un `<canvas>` ou chargées en `blob:` ne sont pas extractibles (utiliser la capture). Les images servies uniquement à la WebView par un mécanisme non reproductible (jeton éphémère en JavaScript, en-têtes spécifiques) peuvent être refusées par le serveur : le lecteur affiche alors l'erreur HTTP ; la capture reste possible.
 - Lecteur : la détection se fait sur les images déjà présentes dans le DOM ; un site qui n'insère les pages suivantes qu'au défilement n'expose que celles déjà insérées (faire défiler la page puis relancer, ou utiliser la capture de toute la page).
 - Mode webtoon : les tranches sont décodées à la résolution de l'écran (sous-échantillonnées seulement si l'image fait au moins deux fois la largeur de l'écran) ; le zoom ×4 peut donc paraître légèrement moins net qu'en mode pages. Les GIF ne sont pas découpés (affichés en une seule image).
