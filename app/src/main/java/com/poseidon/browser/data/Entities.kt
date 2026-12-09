@@ -70,3 +70,14 @@ data class DownloadEntity(
     val mimeType: String?,
     val createdAt: Long
 )
+
+/** Position de lecture mémorisée par chapitre (clé = ReaderMath.chapterKey). Jamais écrit pour les onglets privés. */
+@Entity(tableName = "reader_position")
+data class ReaderPositionEntity(
+    @PrimaryKey val chapterKey: String,
+    val imageIndex: Int,
+    /** Avancement dans l'image courante (0..1), utilisé en mode webtoon. */
+    val fraction: Float,
+    val total: Int,
+    val updatedAt: Long
+)

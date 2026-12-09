@@ -163,3 +163,19 @@ interface DownloadDao {
     @Query("DELETE FROM downloads WHERE downloadId = :id")
     suspend fun delete(id: Long)
 }
+
+@Dao
+interface ReaderPositionDao {
+    @Query("SELECT * FROM reader_position WHERE chapterKey = :key")
+    suspend fun get(key: String): ReaderPositionEntity?
+
+    @Upsert
+    suspend fun upsert(e: ReaderPositionEntity)
+
+    /** Ne conserve que les [keep] positions les plus récentes. */
+    @Query("DELETE FROM reader_position WHERE chapterKey NOT IN (SELECT chapterKey FROM reader_position ORDER BY updatedAt DESC LIMIT :keep)")
+    suspend fun trim(keep: Int = 2000)
+
+    @Query("DELETE FROM reader_position")
+    suspend fun clear()
+}

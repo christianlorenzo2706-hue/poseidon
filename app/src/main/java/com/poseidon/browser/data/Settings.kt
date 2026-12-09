@@ -1,5 +1,9 @@
 package com.poseidon.browser.data
 
+import com.poseidon.browser.reader.FitMode
+import com.poseidon.browser.reader.ReaderMode
+import com.poseidon.browser.reader.ReadingDirection
+
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -41,7 +45,15 @@ data class AppSettings(
     val arianeSizeDp: Int = 52,
     val arianeAlpha: Float = 0.85f,
     val cacheMaxMb: Int = 256,
-    val keepScreenOn: Boolean = false
+    val keepScreenOn: Boolean = false,
+    val readerMode: ReaderMode = ReaderMode.AUTO,
+    val readerDirection: ReadingDirection = ReadingDirection.LTR,
+    val readerFit: FitMode = FitMode.AUTO,
+    val readerPreload: Int = 2,
+    /** Luminosité de la fenêtre du lecteur, -1 = luminosité système. */
+    val readerBrightness: Float = -1f,
+    val readerRememberPosition: Boolean = true,
+    val readerTapZones: Boolean = true
 ) {
     /** Module actif globalement (activé et non suspendu temporairement) à l'instant [now]. */
     fun moduleActive(m: BlockModule, now: Long): Boolean =
@@ -75,6 +87,13 @@ class SettingsRepository(private val context: Context) {
         val arianeAlpha = floatPreferencesKey("ariane_alpha")
         val cacheMax = intPreferencesKey("cache_max_mb")
         val keepScreenOn = booleanPreferencesKey("keep_screen_on")
+        val readerMode = stringPreferencesKey("reader_mode")
+        val readerDir = stringPreferencesKey("reader_direction")
+        val readerFit = stringPreferencesKey("reader_fit")
+        val readerPreload = intPreferencesKey("reader_preload")
+        val readerBrightness = floatPreferencesKey("reader_brightness")
+        val readerRemember = booleanPreferencesKey("reader_remember")
+        val readerTapZones = booleanPreferencesKey("reader_tap_zones")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -102,7 +121,14 @@ class SettingsRepository(private val context: Context) {
             arianeSizeDp = p[K.arianeSize] ?: d.arianeSizeDp,
             arianeAlpha = p[K.arianeAlpha] ?: d.arianeAlpha,
             cacheMaxMb = p[K.cacheMax] ?: d.cacheMaxMb,
-            keepScreenOn = p[K.keepScreenOn] ?: false
+            keepScreenOn = p[K.keepScreenOn] ?: false,
+            readerMode = p[K.readerMode]?.let { runCatching { ReaderMode.valueOf(it) }.getOrNull() } ?: d.readerMode,
+            readerDirection = p[K.readerDir]?.let { runCatching { ReadingDirection.valueOf(it) }.getOrNull() } ?: d.readerDirection,
+            readerFit = p[K.readerFit]?.let { runCatching { FitMode.valueOf(it) }.getOrNull() } ?: d.readerFit,
+            readerPreload = p[K.readerPreload] ?: d.readerPreload,
+            readerBrightness = p[K.readerBrightness] ?: d.readerBrightness,
+            readerRememberPosition = p[K.readerRemember] ?: d.readerRememberPosition,
+            readerTapZones = p[K.readerTapZones] ?: d.readerTapZones
         )
     }
 
@@ -141,4 +167,11 @@ class SettingsRepository(private val context: Context) {
     suspend fun setArianeAlpha(v: Float) = set(K.arianeAlpha, v)
     suspend fun setCacheMax(v: Int) = set(K.cacheMax, v)
     suspend fun setKeepScreenOn(v: Boolean) = set(K.keepScreenOn, v)
+    suspend fun setReaderMode(v: ReaderMode) = set(K.readerMode, v.name)
+    suspend fun setReaderDirection(v: ReadingDirection) = set(K.readerDir, v.name)
+    suspend fun setReaderFit(v: FitMode) = set(K.readerFit, v.name)
+    suspend fun setReaderPreload(v: Int) = set(K.readerPreload, v)
+    suspend fun setReaderBrightness(v: Float) = set(K.readerBrightness, v)
+    suspend fun setReaderRememberPosition(v: Boolean) = set(K.readerRemember, v)
+    suspend fun setReaderTapZones(v: Boolean) = set(K.readerTapZones, v)
 }

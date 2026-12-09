@@ -4,13 +4,15 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
         HistoryEntity::class, BookmarkEntity::class, BlockStatEntity::class, SiteConfigEntity::class,
-        ArianeEntity::class, TabSessionEntity::class, DownloadEntity::class
+        ArianeEntity::class, TabSessionEntity::class, DownloadEntity::class, ReaderPositionEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -21,9 +23,22 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun ariane(): ArianeDao
     abstract fun tabSession(): TabSessionDao
     abstract fun downloads(): DownloadDao
+    abstract fun readerPositions(): ReaderPositionDao
 
     companion object {
         fun create(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, "poseidon.db").build()
+            Room.databaseBuilder(context, AppDatabase::class.java, "poseidon.db")
+                .addMigrations(MIGRATION_1_2)
+                .build()
+
+        /** v0.2.0 : table des positions de lecture (les données de la v0.1.0 sont conservées). */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `reader_position` (`chapterKey` TEXT NOT NULL, `imageIndex` INTEGER NOT NULL, " +
+                        "`fraction` REAL NOT NULL, `total` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`chapterKey`))"
+                )
+            }
+        }
     }
 }
