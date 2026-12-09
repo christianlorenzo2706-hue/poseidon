@@ -379,10 +379,13 @@ class HermesController(
         hs.analyses[aKey]?.let { return it }
         val ocr = ocr()
         var script = forced ?: hs.script
-        var lines: List<OcrLine>
+        var lines: List<OcrLine> = emptyList()
         if (script != null) {
             lines = ocr.recognize(info, script)
-        } else {
+            // écriture retenue sur une page précédente mais (presque) rien lu ici : nouvelle détection
+            if (forced == null && scriptScore(script, lines) < 3.0) script = null
+        }
+        if (script == null) {
             // détection de l'écriture (première page de la session) : la plus « lisible » l'emporte
             var best: Pair<OcrScript, List<OcrLine>>? = null
             var bestScore = -1.0
