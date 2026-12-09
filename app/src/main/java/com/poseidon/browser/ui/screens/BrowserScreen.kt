@@ -95,6 +95,13 @@ fun BrowserScreen(container: AppContainer, activity: FragmentActivity) {
     @Suppress("UNUSED_VARIABLE") val rev = tabs.revision
     val tab: BrowserTab? = tabs.current
     var panel by remember { mutableStateOf<Panel?>(null) }
+    // Sélecteur système : images ou dossier choisis par l'utilisateur, ouverts dans le lecteur (aucune permission de stockage).
+    val pickImages = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris -> if (uris.isNotEmpty()) container.reader.openLocal(uris.sortedWith { a, b -> com.poseidon.browser.reader.ReaderMath.naturalCompare(a.lastPathSegment ?: "", b.lastPathSegment ?: "") }, if (uris.size == 1) "Image" else "${uris.size} images") }
+    val pickFolder = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
+    ) { uri -> if (uri != null) container.reader.openLocalFolder(uri) }
     var settingsStart by remember { mutableStateOf<SettingsPage?>(null) }
     var showFit by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
@@ -242,7 +249,9 @@ fun BrowserScreen(container: AppContainer, activity: FragmentActivity) {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
                     activity.startActivity(Intent.createChooser(send, "Partager"))
                 },
-                onDismiss = { if (panel == Panel.MENU) panel = null }
+                onDismiss = { if (panel == Panel.MENU) panel = null },
+                onOpenImages = { panel = null; pickImages.launch(arrayOf("image/*")) },
+                onOpenFolder = { panel = null; pickFolder.launch(null) }
             )
             null -> Unit
         }

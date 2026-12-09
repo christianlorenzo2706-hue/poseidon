@@ -38,10 +38,11 @@ sealed interface PageState {
     data class Failed(val message: String) : PageState
 }
 
-enum class ReaderSource { DETECTED, SINGLE, MANUAL, CAPTURE }
+enum class ReaderSource { DETECTED, SINGLE, MANUAL, CAPTURE, LOCAL }
 
 class ReaderSession(
-    val tab: BrowserTab,
+    /** Onglet d'origine ; null pour des images locales ouvertes depuis l'appareil. */
+    val tab: BrowserTab?,
     val pageUrl: String,
     val title: String,
     val pages: List<ReaderPage>,
@@ -52,7 +53,7 @@ class ReaderSession(
     /** Mode webtoon proposé automatiquement (bandes verticales). */
     val webtoonHint: Boolean
 ) {
-    val isPrivate get() = tab.isPrivate
+    val isPrivate get() = tab?.isPrivate ?: false
     val chapterKey = ReaderMath.chapterKey(pageUrl)
     val states = mutableStateMapOf<Int, PageState>()
     var index by mutableIntStateOf(startIndex)
@@ -164,6 +165,51 @@ class ReaderController(
             session?.let { closeInternal(it) }
             session = s
             if (saved != null && idx > 0) browser.message("Reprise à l'image ${idx + 1} / ${images.size}")
+        }
+    }
+
+    // ---------------- Images locales (sélecteur système) ----------------
+
+    /**
+     * Ouvre des images de l'appareil (sélecteur de fichiers ou dossier choisi par l'utilisateur via le
+     * sélecteur système : aucune permission de stockage). Les fichiers sont copiés dans le cache privé
+     * du lecteur pour être lus et analysés comme les autres pages.
+     */
+    fun openLocal(uris: List<android.net.Uri>, title: String) {
+        if (uris.isEmpty()) return
+        busyJob?.cancel()
+        busyJob = scope.launch {
+            busy = "Ouverture des images…"
+            try {
+                val files = withContext(Dispatchers.IO) { loader.importLocal(uris) }
+                if (files.isEmpty()) { browser.message("Aucune image lisible."); return@launch }
+                val images = files.map { ImageCandidate("file://" + it.path) }
+                val s = ReaderSession(
+                    tab = null, pageUrl = "local:" + title, title = title, source = ReaderSource.LOCAL,
+                    pages = images.map { ReaderPage(it.url) }, userAgent = null, startIndex = 0, startFraction = 0f,
+                    webtoonHint = false
+                )
+                session?.let { closeInternal(it) }
+                session = s
+                if (files.size < uris.size) browser.message("${uris.size - files.size} fichier(s) ignoré(s) : format non reconnu.")
+            } catch (e: Exception) {
+                browser.message("Ouverture impossible : ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    /** Images d'un dossier choisi (arborescence SAF), triées par nom avec ordre naturel des nombres. */
+    fun openLocalFolder(tree: android.net.Uri) {
+        scope.launch {
+            val (name, uris) = withContext(Dispatchers.IO) {
+                val dir = androidx.documentfile.provider.DocumentFile.fromTreeUri(app, tree)
+                val list = dir?.listFiles()?.filter { f -> f.isFile && (f.type?.startsWith("image/") == true || ReaderMath.looksLikeImageName(f.name ?: "")) }
+                    ?.sortedWith { a, b -> ReaderMath.naturalCompare(a.name ?: "", b.name ?: "") }?.map { it.uri } ?: emptyList()
+                (dir?.name ?: "Dossier") to list
+            }
+            if (uris.isEmpty()) browser.message("Aucune image dans ce dossier.") else openLocal(uris, name)
         }
     }
 
@@ -312,7 +358,7 @@ class ReaderController(
         val url = s.pages.getOrNull(s.index)?.url
         close()
         if (url == null || url.startsWith("file://")) return
-        val wv = s.tab.webView ?: return
+        val wv = s.tab?.webView ?: return
         val q = JSONObject.quote(url)
         wv.evaluateJavascript(
             "(function(u){var a=document.querySelectorAll('img');for(var i=0;i<a.length;i++){var e=a[i];" +

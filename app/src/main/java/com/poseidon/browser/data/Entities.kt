@@ -81,3 +81,12 @@ data class ReaderPositionEntity(
     val total: Int,
     val updatedAt: Long
 )
+
+/** Glossaire Hermès par série (manga) : terme d'origine → terme imposé dans la traduction. */
+@Entity(tableName = "hermes_glossary", primaryKeys = ["seriesKey", "source"])
+data class GlossaryEntity(
+    val seriesKey: String,
+    val source: String,
+    val target: String,
+    val updatedAt: Long
+)

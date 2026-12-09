@@ -47,7 +47,16 @@ class PageImageView(context: Context) : SubsamplingScaleImageView(context) {
     var fit: FitMode = FitMode.AUTO
     var onTap: ((Float) -> Unit)? = null
     var onError: ((String) -> Unit)? = null
+    /** Appui en coordonnées de l'image d'origine ; renvoie vrai s'il est consommé (Hermès : pastille, mode Sélectif). */
+    var onSourceTap: ((Float, Float) -> Boolean)? = null
+    /** Calque Hermès (traduction), dessiné au-dessus de l'image d'origine qui reste intacte. */
+    var overlay: com.poseidon.browser.hermes.rendering.HermesOverlay? = null
+        set(v) { if (field !== v) { field = v; invalidate() } }
+    var showOriginal = false
+        set(v) { if (field != v) { field = v; invalidate() } }
     private var downX = 0f
+    private var downY = 0f
+    private val origin = PointF()
 
     init {
         setMinimumScaleType(SCALE_TYPE_CUSTOM)
@@ -57,9 +66,27 @@ class PageImageView(context: Context) : SubsamplingScaleImageView(context) {
             override fun onReady() = applyFit()
             override fun onImageLoadError(e: Exception) { onError?.invoke("Image illisible (${e.javaClass.simpleName}).") }
         })
-        setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_DOWN) downX = e.x; false }
-        setOnClickListener { if (width > 0) onTap?.invoke(downX / width) }
+        setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_DOWN) { downX = e.x; downY = e.y }; false }
+        setOnClickListener {
+            if (width <= 0) return@setOnClickListener
+            val src = if (isReady) viewToSourceCoord(downX, downY) else null
+            if (src != null && onSourceTap?.invoke(src.x, src.y) == true) return@setOnClickListener
+            onTap?.invoke(downX / width)
+        }
         addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) post { applyFit() } }
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+        val o = overlay ?: return
+        if (showOriginal || !isReady) return
+        // Calque en coordonnées d'origine : suit le zoom et le déplacement, sans nouvelle analyse.
+        sourceToViewCoord(0f, 0f, origin) ?: return
+        canvas.save()
+        canvas.translate(origin.x, origin.y)
+        canvas.scale(scale, scale)
+        o.draw(canvas, sWidth)
+        canvas.restore()
     }
 
     fun applyFit() {
@@ -95,7 +122,10 @@ fun PagedReader(
     fit: FitMode,
     views: MutableMap<Int, PageImageView>,
     onTapZone: (Float) -> Unit,
-    onRetry: (Int) -> Unit
+    onRetry: (Int) -> Unit,
+    hermes: com.poseidon.browser.hermes.HermesController.HermesSession? = null,
+    showOriginal: Boolean = false,
+    onSourceTap: (Int, Float, Float) -> Boolean = { _, _, _ -> false }
 ) {
     HorizontalPager(
         state = pager,
@@ -120,12 +150,16 @@ fun PagedReader(
                         update = { v ->
                             views[i] = v
                             v.onTap = onTapZone
+                            v.onSourceTap = { x, y -> onSourceTap(i, x, y) }
+                            v.overlay = hermes?.overlays?.get(i)
+                            v.showOriginal = showOriginal
                             v.onError = { decodeError = it }
                             if (v.fit != fit) { v.fit = fit; v.applyFit() }
                             v.load(st.info.file.path)
                         },
                         onRelease = { v ->
                             if (views[i] === v) views.remove(i)
+                            v.overlay = null
                             v.recycle()
                         }
                     )

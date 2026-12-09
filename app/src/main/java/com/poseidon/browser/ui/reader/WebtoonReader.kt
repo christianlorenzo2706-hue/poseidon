@@ -36,6 +36,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -141,7 +144,12 @@ fun WebtoonReader(
     entries: List<StripEntry>,
     decoder: StripDecoder,
     onTap: () -> Unit,
-    onRetry: (Int) -> Unit
+    onRetry: (Int) -> Unit,
+    hermes: com.poseidon.browser.hermes.HermesController.HermesSession? = null,
+    showOriginal: Boolean = false,
+    /** Appui en coordonnées de l'image d'origine (Hermès) ; null = pas d'interception. */
+    onSourceTap: ((Int, Float, Float) -> Boolean)? = null,
+    selectTaps: Boolean = false
 ) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offsetX by remember { mutableFloatStateOf(0f) }
@@ -200,7 +208,14 @@ fun WebtoonReader(
                         }
                     } else {
                         val info = (session.states[e.image] as? PageState.Ready)?.info
-                        if (info != null) StripSlice(decoder, info, e, widthPx.toInt())
+                        if (info != null) StripSlice(
+                            decoder, info, e, widthPx.toInt(),
+                            overlay = if (showOriginal) null else hermes?.overlays?.get(e.image),
+                            // n'intercepte les appuis que si nécessaire (mode Sélectif ou pastille), pour garder le double appui
+                            onSourceTap = onSourceTap?.takeIf { selectTaps || hermes?.overlays?.get(e.image)?.bubbles?.any { b -> !b.fit.fits } == true }
+                                ?.let { f -> { x: Float, y: Float -> f(e.image, x, y) } },
+                            onTap = onTap
+                        )
                     }
                 }
             }
@@ -209,7 +224,12 @@ fun WebtoonReader(
 }
 
 @Composable
-private fun StripSlice(decoder: StripDecoder, info: ImageInfo, e: StripEntry, targetWidth: Int) {
+private fun StripSlice(
+    decoder: StripDecoder, info: ImageInfo, e: StripEntry, targetWidth: Int,
+    overlay: com.poseidon.browser.hermes.rendering.HermesOverlay? = null,
+    onSourceTap: ((Float, Float) -> Boolean)? = null,
+    onTap: () -> Unit = {}
+) {
     val key = info.file.path + "#" + e.slice
     var bmp by remember(key) { mutableStateOf(decoder.cached(key)) }
     if (bmp == null) {
@@ -218,7 +238,32 @@ private fun StripSlice(decoder: StripDecoder, info: ImageInfo, e: StripEntry, ta
         }
     }
     val ratio = info.width.toFloat() / (e.bottom - e.top).coerceAtLeast(1)
-    Box(Modifier.fillMaxWidth().aspectRatio(ratio.coerceAtLeast(0.01f))) {
+    var mod = Modifier.fillMaxWidth().aspectRatio(ratio.coerceAtLeast(0.01f))
+    if (overlay != null) {
+        // Calque Hermès : coordonnées d'origine ramenées à la tranche affichée.
+        mod = mod.drawWithContent {
+            drawContent()
+            val k = size.width / info.width
+            drawIntoCanvas { c ->
+                val nc = c.nativeCanvas
+                nc.save()
+                nc.clipRect(0f, 0f, size.width, size.height)
+                nc.scale(k, k)
+                nc.translate(0f, -e.top.toFloat())
+                overlay.draw(nc, info.width, e.top.toFloat(), e.bottom.toFloat())
+                nc.restore()
+            }
+        }
+    }
+    if (onSourceTap != null) {
+        mod = mod.pointerInput(onSourceTap, info.width, e.top) {
+            detectTapGestures { p ->
+                val k = info.width / size.width.toFloat()
+                if (!onSourceTap(p.x * k, e.top + p.y * k)) onTap()
+            }
+        }
+    }
+    Box(mod) {
         bmp?.let {
             Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
         }

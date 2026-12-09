@@ -97,6 +97,36 @@ fun ReaderScreen(container: AppContainer, activity: FragmentActivity, session: R
     var panel by remember { mutableStateOf(true) }
     var orientationLocked by remember { mutableStateOf(false) }
     val views = remember { HashMap<Int, PageImageView>() }
+    // ---------- Hermès
+    val hermes = container.hermes
+    val hs = remember(session) { hermes.attach(session) }
+    DisposableEffect(session) { onDispose { if (hermes.current?.session === session) hermes.detach() } }
+    var popup by remember { mutableStateOf<com.poseidon.browser.hermes.RenderedBubble?>(null) }
+    var zoneMode by remember { mutableStateOf(false) }
+    LaunchedEffect(settings.hermesEnabled, settings.hermesMode) { hermes.onSettingsChanged() }
+    // langue, moteur, source, options : les traductions affichées sont recalculées (pas au premier affichage)
+    val hermesConfig = listOf(settings.hermesTarget, settings.hermesSource, settings.hermesEngine.name, settings.hermesOutsideBubbles.toString(),
+        settings.hermesOpenAiUrl, settings.hermesOpenAiModel)
+    var lastConfig by remember { mutableStateOf(hermesConfig) }
+    LaunchedEffect(hermesConfig) { if (hermesConfig != lastConfig) { lastConfig = hermesConfig; hermes.invalidateAll() } }
+    // page affichée prête (et suivantes) : traitement automatique ; aucune analyse au zoom ou au déplacement
+    LaunchedEffect(session) {
+        snapshotFlow {
+            val i = session.index
+            listOf(i, settings.hermesEnabled, settings.hermesMode, settings.hermesPreload) +
+                (0..3).map { session.states[i + it] is PageState.Ready }
+        }.distinctUntilChanged().collect { hermes.onPage(session, session.index) }
+    }
+    val onSourceTap: (Int, Float, Float) -> Boolean = { i, x, y ->
+        val ov = hs.overlays[i]
+        val w = (session.states[i] as? PageState.Ready)?.info?.width ?: 0
+        val hit = if (!hermes.showOriginal) ov?.popupAt(x, y, w) else null
+        when {
+            hit != null -> { popup = hit; true }
+            settings.hermesEnabled && settings.hermesMode == com.poseidon.browser.hermes.HermesMode.SELECTIVE -> { hermes.selectAt(session, i, x, y); true }
+            else -> false
+        }
+    }
 
     // Orientation et luminosité : rétablies à la fermeture du lecteur.
     DisposableEffect(Unit) {
@@ -147,7 +177,8 @@ fun ReaderScreen(container: AppContainer, activity: FragmentActivity, session: R
                     if (target == null) panel = !panel
                     else if (target in 0 until total) scope.launch { pager.animateScrollToPage(target) }
                 },
-                onRetry = { reader.load(session, it, retry = true) }
+                onRetry = { reader.load(session, it, retry = true) },
+                hermes = hs, showOriginal = hermes.showOriginal, onSourceTap = onSourceTap
             )
         } else {
             // Restauration de la position puis suivi de l'avancement.
@@ -172,8 +203,30 @@ fun ReaderScreen(container: AppContainer, activity: FragmentActivity, session: R
                     reader.onPosition(session, e.image, frac)
                 }
             }
-            WebtoonReader(session, reader, list, entries, decoder, onTap = { panel = !panel }, onRetry = { reader.load(session, it, retry = true) })
+            WebtoonReader(
+                session, reader, list, entries, decoder, onTap = { panel = !panel }, onRetry = { reader.load(session, it, retry = true) },
+                hermes = hs, showOriginal = hermes.showOriginal, onSourceTap = onSourceTap,
+                selectTaps = settings.hermesEnabled && settings.hermesMode == com.poseidon.browser.hermes.HermesMode.SELECTIVE
+            )
         }
+
+        // État d'Hermès et bascule original / traduction (toujours visible quand Hermès est actif).
+        if (!panel) HermesChip(container, hs, session.index, Modifier.align(Alignment.BottomStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp))
+        if (zoneMode) {
+            ZoneSelector(
+                onZone = { a, b ->
+                    zoneMode = false
+                    val v = views[pager.currentPage]
+                    val p1 = v?.viewToSourceCoord(minOf(a.x, b.x), minOf(a.y, b.y))
+                    val p2 = v?.viewToSourceCoord(maxOf(a.x, b.x), maxOf(a.y, b.y))
+                    if (p1 != null && p2 != null && p2.x - p1.x > 8 && p2.y - p1.y > 8) {
+                        hermes.selectZone(session, pager.currentPage, com.poseidon.browser.hermes.Box(p1.x.toInt(), p1.y.toInt(), p2.x.toInt(), p2.y.toInt()))
+                    } else browser.message("Zone trop petite.")
+                },
+                onCancel = { zoneMode = false }
+            )
+        }
+        popup?.let { BubblePopup(it) { popup = null } }
 
         // Indicateur discret de page (masqué avec le panneau ouvert).
         if (!panel) {
@@ -196,6 +249,7 @@ fun ReaderScreen(container: AppContainer, activity: FragmentActivity, session: R
                             ReaderSource.SINGLE -> "image seule"
                             ReaderSource.MANUAL -> "sélection manuelle"
                             ReaderSource.CAPTURE -> "captures de l'affichage"
+                            ReaderSource.LOCAL -> "images de l'appareil"
                         }
                         Text("Image ${session.index + 1} / $total · $src", fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f))
                     }
@@ -219,7 +273,8 @@ fun ReaderScreen(container: AppContainer, activity: FragmentActivity, session: R
                         }
                     }
                 },
-                onActualSize = { views[pager.currentPage]?.showActualSize() }
+                onActualSize = { views[pager.currentPage]?.showActualSize() },
+                onZone = { panel = false; zoneMode = true }
             )
         }
     }
@@ -234,7 +289,8 @@ private fun QuickPanel(
     orientationLocked: Boolean,
     onOrientation: () -> Unit,
     onJump: (Int) -> Unit,
-    onActualSize: () -> Unit
+    onActualSize: () -> Unit,
+    onZone: () -> Unit
 ) {
     val browser = container.browser
     val settings = browser.settings
@@ -258,10 +314,11 @@ private fun QuickPanel(
                 }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                val arianeTarget = session.tab.arianeTarget
+                val tab = session.tab
+                val arianeTarget = tab?.arianeTarget
                 PanelButton(Icons.AutoMirrored.Filled.MenuBook, "Sommaire", enabled = settings.arianeEnabled && arianeTarget != null) {
                     container.reader.close()
-                    browser.arianeGo(session.tab)
+                    if (tab != null) browser.arianeGo(tab)
                 }
                 PanelButton(
                     if (webtoon) Icons.Default.ViewCarousel else Icons.Default.ViewDay,
@@ -286,9 +343,12 @@ private fun QuickPanel(
                 PanelButton(Icons.Default.LightMode, if (settings.keepScreenOn) "Écran allumé ✓" else "Écran allumé", active = settings.keepScreenOn) {
                     scope.launch { repo.setKeepScreenOn(!settings.keepScreenOn) }
                 }
-                PanelButton(Icons.Default.Web, "Page d'origine", enabled = session.source != ReaderSource.CAPTURE) {
+                PanelButton(Icons.Default.Web, "Page d'origine", enabled = session.source != ReaderSource.CAPTURE && session.source != ReaderSource.LOCAL) {
                     container.reader.showInPage()
                 }
+            }
+            HermesPanel(container, session, container.hermes.current, webtoon, onZone) { icon, label, enabled, active, onClick ->
+                PanelButton(icon, label, enabled = enabled, active = active, onClick = onClick)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.BrightnessMedium, "Luminosité", Modifier.size(20.dp))

@@ -31,12 +31,13 @@ class AppContainer(app: Application) {
     val cache = CacheManager(app)
     val browser = BrowserController(app, scope, db, settings, adBlock, ariane, tabs, downloads, cache, lock)
     val reader = ReaderController(app, scope, db.readerPositions(), browser, adBlock)
+    val hermes = com.poseidon.browser.hermes.HermesController(app, scope, browser, db.glossary(), com.poseidon.browser.security.SecretStore(app))
 
     fun start() {
         lock.start()
         adBlock.start()
         browser.start()
-        browser.onOnline = { reader.onOnline() }
+        browser.onOnline = { reader.onOnline(); hermes.onOnline() }
     }
 }
 
@@ -56,6 +57,9 @@ class PoseidonApp : Application() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         // Mémoire faible : on met en veille tous les onglets en arrière-plan.
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) container.tabs.suspendBackground()
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            container.tabs.suspendBackground()
+            container.hermes.trimMemory()
+        }
     }
 }

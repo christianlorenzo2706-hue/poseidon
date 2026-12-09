@@ -134,8 +134,32 @@ class ReaderImageLoader(private val context: Context) {
         }
     }
 
+    private val localDir get() = File(context.cacheDir, "reader-local").apply { mkdirs() }
+
+    /**
+     * Copie des images choisies par l'utilisateur (sélecteur système) dans le cache privé, octets inchangés.
+     * Le dossier est vidé à chaque nouvelle ouverture. Seuls les fichiers que Android sait décoder sont gardés.
+     */
+    fun importLocal(uris: List<android.net.Uri>): List<File> {
+        localDir.listFiles()?.forEach { it.delete() }
+        val out = ArrayList<File>()
+        uris.forEachIndexed { i, uri ->
+            val f = File(localDir, "local-%04d".format(i))
+            try {
+                context.contentResolver.openInputStream(uri)?.use { input -> f.outputStream().use { input.copyTo(it) } } ?: return@forEachIndexed
+                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(f.path, o)
+                if (o.outWidth > 0 && o.outHeight > 0) out += f else f.delete()
+            } catch (_: Exception) {
+                f.delete()
+            }
+        }
+        return out
+    }
+
     fun clearAll() {
         normalDir.listFiles()?.forEach { it.delete() }
+        localDir.listFiles()?.forEach { it.delete() }
         clearPrivate()
     }
 }

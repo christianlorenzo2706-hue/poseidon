@@ -59,7 +59,21 @@ data class AppSettings(
     val desktopDefault: Boolean = false,
     val developerMode: Boolean = false,
     val desktopHosts: Set<String> = emptySet(),
-    val mobileHosts: Set<String> = emptySet()
+    val mobileHosts: Set<String> = emptySet(),
+    // --- Hermès (traduction des images dans le lecteur) ---
+    val hermesEnabled: Boolean = false,
+    val hermesMode: com.poseidon.browser.hermes.HermesMode = com.poseidon.browser.hermes.HermesMode.AUTO,
+    val hermesTarget: String = "fr",
+    /** "auto" ou code de langue (ja, ko, zh, en…) : détermine aussi le modèle d'OCR utilisé. */
+    val hermesSource: String = "auto",
+    val hermesEngine: com.poseidon.browser.hermes.HermesEngine = com.poseidon.browser.hermes.HermesEngine.OFFLINE,
+    val hermesOpenAiUrl: String = "https://api.openai.com/v1",
+    val hermesOpenAiModel: String = "gpt-4o-mini",
+    val hermesOutsideBubbles: Boolean = false,
+    /** Nombre de pages suivantes préparées à l'avance (réduit automatiquement sur appareil à faible mémoire). */
+    val hermesPreload: Int = 2,
+    val hermesCacheMaxMb: Int = 64,
+    val hermesWifiOnlyModels: Boolean = true
 ) {
     /** Module actif globalement (activé et non suspendu temporairement) à l'instant [now]. */
     fun moduleActive(m: BlockModule, now: Long): Boolean =
@@ -104,6 +118,17 @@ class SettingsRepository(private val context: Context) {
         val developerMode = booleanPreferencesKey("developer_mode")
         val desktopHosts = stringSetPreferencesKey("desktop_hosts")
         val mobileHosts = stringSetPreferencesKey("mobile_hosts")
+        val hEnabled = booleanPreferencesKey("hermes_enabled")
+        val hMode = stringPreferencesKey("hermes_mode")
+        val hTarget = stringPreferencesKey("hermes_target")
+        val hSource = stringPreferencesKey("hermes_source")
+        val hEngine = stringPreferencesKey("hermes_engine")
+        val hUrl = stringPreferencesKey("hermes_openai_url")
+        val hModel = stringPreferencesKey("hermes_openai_model")
+        val hOutside = booleanPreferencesKey("hermes_outside_bubbles")
+        val hPreload = intPreferencesKey("hermes_preload")
+        val hCache = intPreferencesKey("hermes_cache_mb")
+        val hWifi = booleanPreferencesKey("hermes_wifi_models")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -142,7 +167,18 @@ class SettingsRepository(private val context: Context) {
             desktopDefault = p[K.desktopDefault] ?: d.desktopDefault,
             developerMode = p[K.developerMode] ?: d.developerMode,
             desktopHosts = p[K.desktopHosts] ?: emptySet(),
-            mobileHosts = p[K.mobileHosts] ?: emptySet()
+            mobileHosts = p[K.mobileHosts] ?: emptySet(),
+            hermesEnabled = p[K.hEnabled] ?: d.hermesEnabled,
+            hermesMode = p[K.hMode]?.let { runCatching { com.poseidon.browser.hermes.HermesMode.valueOf(it) }.getOrNull() } ?: d.hermesMode,
+            hermesTarget = p[K.hTarget] ?: d.hermesTarget,
+            hermesSource = p[K.hSource] ?: d.hermesSource,
+            hermesEngine = p[K.hEngine]?.let { runCatching { com.poseidon.browser.hermes.HermesEngine.valueOf(it) }.getOrNull() } ?: d.hermesEngine,
+            hermesOpenAiUrl = p[K.hUrl] ?: d.hermesOpenAiUrl,
+            hermesOpenAiModel = p[K.hModel] ?: d.hermesOpenAiModel,
+            hermesOutsideBubbles = p[K.hOutside] ?: d.hermesOutsideBubbles,
+            hermesPreload = p[K.hPreload] ?: d.hermesPreload,
+            hermesCacheMaxMb = p[K.hCache] ?: d.hermesCacheMaxMb,
+            hermesWifiOnlyModels = p[K.hWifi] ?: d.hermesWifiOnlyModels
         )
     }
 
@@ -190,6 +226,19 @@ class SettingsRepository(private val context: Context) {
     suspend fun setReaderTapZones(v: Boolean) = set(K.readerTapZones, v)
     suspend fun setDesktopDefault(v: Boolean) = set(K.desktopDefault, v)
     suspend fun setDeveloperMode(v: Boolean) = set(K.developerMode, v)
+    suspend fun setHermesEnabled(v: Boolean) = set(K.hEnabled, v)
+    suspend fun setHermesMode(v: com.poseidon.browser.hermes.HermesMode) = set(K.hMode, v.name)
+    suspend fun setHermesTarget(v: String) = set(K.hTarget, v)
+    suspend fun setHermesSource(v: String) = set(K.hSource, v)
+    suspend fun setHermesEngine(v: com.poseidon.browser.hermes.HermesEngine) = set(K.hEngine, v.name)
+    suspend fun setHermesOpenAi(url: String, model: String) = context.dataStore.edit {
+        it[K.hUrl] = url
+        it[K.hModel] = model
+    }
+    suspend fun setHermesOutsideBubbles(v: Boolean) = set(K.hOutside, v)
+    suspend fun setHermesPreload(v: Int) = set(K.hPreload, v)
+    suspend fun setHermesCacheMax(v: Int) = set(K.hCache, v)
+    suspend fun setHermesWifiOnlyModels(v: Boolean) = set(K.hWifi, v)
     suspend fun rememberDesktop(host: String, desktop: Boolean) = context.dataStore.edit {
         val (d, m) = com.poseidon.browser.browser.DesktopPolicy.remember(host, desktop, it[K.desktopHosts] ?: emptySet(), it[K.mobileHosts] ?: emptySet())
         it[K.desktopHosts] = d

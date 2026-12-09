@@ -179,3 +179,18 @@ interface ReaderPositionDao {
     @Query("DELETE FROM reader_position")
     suspend fun clear()
 }
+
+@Dao
+interface GlossaryDao {
+    @Query("SELECT * FROM hermes_glossary WHERE seriesKey = :key ORDER BY source")
+    fun observe(key: String): kotlinx.coroutines.flow.Flow<List<GlossaryEntity>>
+
+    @Query("SELECT * FROM hermes_glossary WHERE seriesKey = :key ORDER BY source")
+    suspend fun all(key: String): List<GlossaryEntity>
+
+    @Upsert
+    suspend fun upsert(e: GlossaryEntity)
+
+    @Query("DELETE FROM hermes_glossary WHERE seriesKey = :key AND source = :source")
+    suspend fun delete(key: String, source: String)
+}

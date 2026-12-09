@@ -74,4 +74,22 @@ object ReaderMath {
         if (savedCount != null && savedCount > 0 && savedCount != total && savedIndex >= total) return total - 1
         return savedIndex.coerceIn(0, total - 1)
     }
+
+    private val imageExt = Regex("\\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$", RegexOption.IGNORE_CASE)
+    fun looksLikeImageName(name: String) = imageExt.containsMatchIn(name)
+
+    /** Tri « naturel » : page2 avant page10. */
+    fun naturalCompare(a: String, b: String): Int {
+        val ra = Regex("\\d+|\\D+").findAll(a.lowercase()).map { it.value }.toList()
+        val rb = Regex("\\d+|\\D+").findAll(b.lowercase()).map { it.value }.toList()
+        for (i in 0 until minOf(ra.size, rb.size)) {
+            val x = ra[i]; val y = rb[i]
+            val c = if (x[0].isDigit() && y[0].isDigit()) {
+                val nx = x.trimStart('0'); val ny = y.trimStart('0')
+                if (nx.length != ny.length) nx.length - ny.length else nx.compareTo(ny)
+            } else x.compareTo(y)
+            if (c != 0) return c
+        }
+        return ra.size - rb.size
+    }
 }

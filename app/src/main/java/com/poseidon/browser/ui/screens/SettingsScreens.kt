@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -80,7 +81,7 @@ import java.util.Date
 
 enum class SettingsPage(val title: String) {
     GENERAL("Général"), ADBLOCK("Bloqueur de publicités"), SECURITY("Protection par verrouillage"),
-    ARIANE("Ariane"), READER("Lecteur d'images"), TABS("Onglets et mémoire"), DATA("Cache et données"), DEVELOPER("Développeur"), ABOUT("À propos")
+    ARIANE("Ariane"), READER("Lecteur d'images"), HERMES("Hermès (traduction)"), TABS("Onglets et mémoire"), DATA("Cache et données"), DEVELOPER("Développeur"), ABOUT("À propos")
 }
 
 @Composable
@@ -95,6 +96,7 @@ fun SettingsPanel(container: AppContainer, activity: FragmentActivity, start: Se
                 SettingRow("Protection par verrouillage", "Code PIN, mot de passe, empreinte", Icons.Default.Lock, onClick = { page = SettingsPage.SECURITY })
                 SettingRow("Ariane", "Retour au sommaire, bouton flottant", Icons.AutoMirrored.Filled.MenuBook, onClick = { page = SettingsPage.ARIANE })
                 SettingRow("Lecteur d'images", "Mode de lecture, sens, ajustement, préchargement", Icons.Default.AutoStories, onClick = { page = SettingsPage.READER })
+                SettingRow("Hermès (traduction)", "Traduction des bulles, modèles hors ligne, service en ligne", Icons.Default.Translate, onClick = { page = SettingsPage.HERMES })
                 SettingRow("Onglets et mémoire", "Session, mise en veille des onglets", Icons.Default.Memory, onClick = { page = SettingsPage.TABS })
                 SettingRow("Cache et données", "Taille du cache, effacement", Icons.Default.Storage, onClick = { page = SettingsPage.DATA })
                 SettingRow("Développeur", "Diagnostic d'affichage, isolation des modules", Icons.Default.Build, onClick = { page = SettingsPage.DEVELOPER })
@@ -112,6 +114,7 @@ fun SettingsPanel(container: AppContainer, activity: FragmentActivity, start: Se
                     SettingsPage.SECURITY -> SecuritySettings(container, activity)
                     SettingsPage.ARIANE -> ArianeSettings(container)
                     SettingsPage.READER -> ReaderSettings(container)
+                    SettingsPage.HERMES -> HermesSettings(container)
                     SettingsPage.TABS -> TabSettings(container)
                     SettingsPage.DATA -> DataSettings(container)
                     SettingsPage.DEVELOPER -> DeveloperSettings(container, onOpenDiagnostic)
