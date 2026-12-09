@@ -450,22 +450,20 @@ class HermesController(
     }
 
     /**
-     * Taille sur le disque des modèles de traduction téléchargés : ML Kit les range dans les fichiers privés
-     * de l'application ; on additionne les fichiers des dossiers de modèles « translate », par langue
-     * quand le nom du dossier l'indique. Clé "_total" : total mesuré.
+     * Taille sur le disque des modèles de traduction téléchargés, mesurée dans le dossier où ML Kit les range
+     * (no_backup/com.google.mlkit.translate.models/<en_xx>/). Clé "_total" : total mesuré.
      */
     fun modelSizes(): Map<String, Long> {
         val out = HashMap<String, Long>()
-        val roots = listOf(app.noBackupFilesDir, app.filesDir).filterNotNull()
+        val root = File(app.noBackupFilesDir, "com.google.mlkit.translate.models")
         var total = 0L
-        for (root in roots) root.walkTopDown().filter { it.isFile }.forEach { f ->
-            val rel = f.path.removePrefix(root.path).lowercase()
-            if (!rel.contains("translate")) return@forEach
-            total += f.length()
-            Regex("(?:^|[/_-])([a-z]{2,3})(?:_|-)([a-z]{2,3})(?:[/_.-]|$)").findAll(rel).forEach { m ->
-                val (a, b) = m.destructured
-                val lang = if (a == "en") b else if (b == "en") a else null
-                if (lang != null) out[lang] = (out[lang] ?: 0L) + f.length()
+        root.listFiles()?.forEach { dir ->
+            val size = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+            total += size
+            val parts = dir.name.split('_')
+            if (dir.name != "temp" && parts.size == 2) {
+                val lang = if (parts[0] == "en") parts[1] else parts[0]
+                out[lang] = (out[lang] ?: 0L) + size
             }
         }
         if (total > 0) out["_total"] = total

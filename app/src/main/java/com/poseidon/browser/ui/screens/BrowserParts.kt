@@ -245,7 +245,7 @@ fun MainMenu(container: AppContainer, tab: BrowserTab?, onPanel: (Panel) -> Unit
     val hasPage = tab != null && url.isNotBlank() && !tab.showHome
     val bookmarked by container.db.bookmarks().isBookmarked(url).collectAsState(initial = 0)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 12.dp)) {
             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 MenuTile(Icons.Default.Add, "Nouvel onglet") { browser.newTab(false); onDismiss() }
                 MenuTile(Icons.Default.VisibilityOff, "Onglet privé") { browser.newTab(true); onDismiss() }

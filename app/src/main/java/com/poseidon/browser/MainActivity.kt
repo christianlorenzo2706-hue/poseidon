@@ -94,6 +94,13 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handleIntent(intent: Intent?, coldStart: Boolean) {
+        // Version de développement uniquement : ouverture d'un dossier de test dans le lecteur (tests sur émulateur).
+        if (BuildConfig.DEBUG) intent?.getStringExtra("poseidon.test.openDir")?.let { name ->
+            val dir = java.io.File(filesDir, name).takeIf { it.isDirectory } ?: java.io.File(getExternalFilesDir(null), name)
+            val files = dir.listFiles()?.filter { it.isFile }?.sortedWith { a, b -> com.poseidon.browser.reader.ReaderMath.naturalCompare(a.name, b.name) }.orEmpty()
+            if (files.isNotEmpty()) container.reader.openLocal(files.map { android.net.Uri.fromFile(it) }, name)
+            return
+        }
         intent ?: return
         val browser = container.browser
         val url: String = when (intent.action) {

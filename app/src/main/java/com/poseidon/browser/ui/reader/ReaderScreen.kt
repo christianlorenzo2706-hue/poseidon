@@ -113,7 +113,8 @@ fun ReaderScreen(container: AppContainer, activity: FragmentActivity, session: R
     LaunchedEffect(session) {
         snapshotFlow {
             val i = session.index
-            listOf(i, settings.hermesEnabled, settings.hermesMode, settings.hermesPreload) +
+            val st = browser.settings // lu dans le flux (et non la valeur capturée à la composition)
+            listOf(i, st.hermesEnabled, st.hermesMode, st.hermesPreload) +
                 (0..3).map { session.states[i + it] is PageState.Ready }
         }.distinctUntilChanged().collect { hermes.onPage(session, session.index) }
     }
