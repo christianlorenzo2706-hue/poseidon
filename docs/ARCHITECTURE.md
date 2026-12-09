@@ -19,6 +19,12 @@
 | Gestionnaire de cache | `CacheManager` | Taille, vidage, limite maximale (le cache du lecteur est exclu du vidage automatique et limité à 150 Mo par le lecteur) |
 | Données | `AppDatabase` + DAO, `SettingsRepository` | Room (8 tables, version 2), DataStore |
 
+## Chargement des pages et agent utilisateur (v0.2.1)
+- `BrowserController.createWebView` configure la WebView puis appelle `prelayout` (measure/layout à la taille connue, `viewportW/H` mesurés par `WebViewHost`) **avant** que `TabManager.ensureLive` n'appelle `loadUrl`/`restoreState`.
+- `UserAgents` (pur) construit l'agent Chrome mobile ou ordinateur à partir de la version de Chrome de la WebView ; `DesktopPolicy` (pur) résout le choix pour un site (mémorisé > défaut). Les choix sont dans DataStore (`desktop_hosts`, `mobile_hosts`, `desktop_default`).
+- `BrowserTab.desktop` / `desktopOverride`. `syncDesktop` est appelé avant `loadInCurrent` et dans `shouldOverrideUrlLoading` (navigation principale acceptée) ; `setDesktop` (menu) change l'agent, vide le cache pour ce chargement et recharge.
+- `assets/js/desktop.js` (script de début de document, inactif si l'agent contient Android/Mobile) impose `width=1280` au viewport.
+
 ## Lecteur (v0.2.0)
 1. **Ouverture** : `BrowserController.handleLongPress` (`WebView.HitTestResult`) publie `longPress` → `LongPressMenu` ; ou Menu → `ReaderController.openFromPage(tab)`.
 2. **Détection** : `evaluateJavascript(reader_extract.js)` renvoie un JSON de candidats (adresse résolue, tailles naturelle et affichée, conteneur lecteur, indice publicitaire, chargement paresseux, clé du conteneur parent, nombre de `<canvas>` et d'images `blob:`). `ImageDetection.chapterImages` filtre (schéma, espaceurs, doublons, domaines publicitaires via `FilterEngine.isKnownAdHost`, tailles minimales 300 × 150 px, groupe principal) en gardant l'ordre du document.

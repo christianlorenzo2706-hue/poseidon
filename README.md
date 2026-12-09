@@ -2,11 +2,12 @@
 
 Poséidon est un navigateur Android moderne, rapide et sécurisé, pensé pour la lecture de mangas, manhwas, manhuas et BD en ligne.
 
+> **Version 0.2.1** : correctif d'affichage des pages (voir ci-dessous) et « Version pour ordinateur ».
 > **Version 0.2.0 — phases 1 et 2** : navigateur, onglets, bloqueur modulaire, verrouillage, Ariane, **lecteur d'images plein écran et panneau de lecture rapide**.
 > La traduction Hermès (phase 3) n'est **pas encore incluse** : aucun bouton ni réglage factice ne la représente dans l'application.
 > La v0.2.0 s'installe par-dessus la v0.1.0 (même signature) ; vos données sont conservées (migration de base 1 → 2).
 
-## Fonctionnalités opérationnelles (v0.2.0)
+## Fonctionnalités opérationnelles (v0.2.1)
 
 ### Navigation
 - Barre d'adresse intelligente : adresse ou recherche détectée automatiquement, suggestions issues de l'historique et des favoris.
@@ -19,6 +20,11 @@ Poséidon est un navigateur Android moderne, rapide et sécurisé, pensé pour l
 - Thèmes clair, sombre et automatique aux couleurs océan (bleu océan, bleu nuit, turquoise), icône trident adaptative (et icône monochrome Android 13).
 - Partage de la page, ouverture des liens externes (Poséidon peut être choisi comme navigateur par défaut).
 - Gestion des pertes de connexion : page d'erreur avec « Réessayer », indicateur « Hors ligne » et rechargement automatique au retour du réseau.
+
+### Affichage des pages comme dans Chrome (v0.2.1)
+- **Correctif** : une page pouvait s'afficher minuscule, coincée dans un coin, avec un grand vide autour (alors que Chrome l'affiche en pleine largeur). Cause : la WebView d'un onglet était créée et chargée **avant d'être attachée à l'écran, donc avec une largeur de 0** ; le moteur calculait alors la fenêtre de mise en page et le zoom initial (mode « vue d'ensemble ») avec une taille fausse. Selon que la mise en page arrivait avant ou après le chargement réseau, la page était correcte ou minuscule (d'où le côté intermittent). Désormais la WebView reçoit sa **taille réelle avant le premier chargement** (taille de la zone web mesurée par l'hôte Compose, écran à défaut), puis suit les redimensionnements normalement.
+- **Agent utilisateur « Chrome »** : l'agent par défaut d'une WebView contient `; wv` et `Version/4.0`, par lesquels certains sites reconnaissent une WebView et servent une autre mise en page. Poséidon envoie désormais l'agent de Chrome Android (`Mozilla/5.0 (Linux; Android 10; K) … Chrome/<version de la WebView>.0.0.0 Mobile Safari/537.36`).
+- **Version pour ordinateur** : case à cocher dans le menu, par onglet. Elle applique l'agent de Chrome sur Linux (`X11; Linux x86_64`, sans `Mobile`), ignore le viewport mobile de la page (largeur de mise en page 1280 px, vue d'ensemble) et recharge la page sans cache. Le choix est mémorisé **par site** (sauf en navigation privée), s'applique aux onglets réveillés et aux navigations vers un autre site, et une option « Version pour ordinateur par défaut » existe dans Réglages → Général (avec la liste des sites mémorisés, effaçable).
 
 ### Onglets
 - Onglets multiples avec aperçu miniature, onglets privés séparés.
@@ -121,11 +127,12 @@ Les parties logiques (heuristiques d'Ariane, correspondance des filtres, règles
 
 ## Tests réalisés
 
-- 43 tests unitaires JVM : `./gradlew testDebugUnitTest`.
+- 48 tests unitaires JVM (dont 5 en v0.2.1 : agents utilisateurs mobile/ordinateur, repli sans version de Chrome, choix par site) : `./gradlew testDebugUnitTest`.
   - v0.1.0 (28) : filtres, modules indépendants, images jamais bloquées, heuristiques Ariane, règles de verrouillage, PBKDF2, barre d'adresse.
   - v0.2.0 (15) : détection des images de chapitre (ordre du document, petites images, publicités par indice et par domaine, chargement paresseux, doublons, schémas refusés, espaceurs, groupe principal, image appuyée, détection webtoon), position de lecture (normalisation de la clé de chapitre, reprise bornée), ajustement, sous-échantillonnage, découpage des bandes, ordre de préchargement.
 - v0.2.0 vérifié sur émulateur Android 13 : installation **par-dessus la v0.1.0** (même signature, versionCode 1 → 2) avec conservation des réglages et migration de la base sans erreur ; nouvelle entrée de menu « Mode lecture » (grisée sans page chargée) ; écran Réglages → Lecteur d'images.
 - Vérifié sur émulateur Android 13 : démarrage, accueil, menu, réglages, activation d'un code PIN, verrouillage à l'extinction de l'écran, rejet d'un mauvais code, déverrouillage avec le bon code, récupération après arrêt du moteur de rendu.
+- v0.2.1 : installation par-dessus la v0.2.0 vérifiée sur émulateur (versionCode 3). **Non vérifié** : le correctif de taille, l'agent utilisateur envoyé et la case « Version pour ordinateur » sur une vraie page (le moteur de rendu de l'émulateur plante ; à confirmer sur téléphone).
 - **Non vérifié sur appareil** : le rendu de pages web (l'émulateur de test, sans accélération matérielle et avec une WebView 101, fait planter le moteur de rendu y compris pour l'application WebView Shell de Google ; nouvel essai en v0.2.0 avec un autre modèle de processeur émulé et V8 sans JIT : même plantage). Le blocage réel, Ariane sur de vraies pages, la biométrie et **tout le lecteur sur de vraies pages** (détection, chargement, gestes, modes, panneau, captures) doivent donc être confirmés sur un téléphone réel.
 
 ## Compilation
@@ -187,6 +194,7 @@ Listes de filtrage intégrées : EasyList et EasyPrivacy (© EasyList authors, G
 - Lecteur : les images dessinées dans un `<canvas>` ou chargées en `blob:` ne sont pas extractibles (utiliser la capture). Les images servies uniquement à la WebView par un mécanisme non reproductible (jeton éphémère en JavaScript, en-têtes spécifiques) peuvent être refusées par le serveur : le lecteur affiche alors l'erreur HTTP ; la capture reste possible.
 - Lecteur : la détection se fait sur les images déjà présentes dans le DOM ; un site qui n'insère les pages suivantes qu'au défilement n'expose que celles déjà insérées (faire défiler la page puis relancer, ou utiliser la capture de toute la page).
 - Mode webtoon : les tranches sont décodées à la résolution de l'écran (sous-échantillonnées seulement si l'image fait au moins deux fois la largeur de l'écran) ; le zoom ×4 peut donc paraître légèrement moins net qu'en mode pages. Les GIF ne sont pas découpés (affichés en une seule image).
+- Version pour ordinateur : `navigator.userAgentData` (indices client) reste celui d'un mobile ; le changement d'agent lors d'un retour arrière entre deux sites de réglages différents n'est pas appliqué à la page restaurée ; la largeur de mise en page est fixée à 1280 px.
 - Lecteur : les zones de toucher (bords gauche/droit) n'existent qu'en mode pages ; en mode webtoon un appui affiche/masque le panneau.
 - La capture de page utilise le dessin logiciel de la WebView : les vidéos et contenus WebGL peuvent apparaître vides.
 - Blocage réseau par domaines et chemins de scripts : les règles cosmétiques d'EasyList (`##`) et les règles restreintes à un site ne sont pas appliquées ; certaines publicités servies par le site lui-même peuvent passer.
