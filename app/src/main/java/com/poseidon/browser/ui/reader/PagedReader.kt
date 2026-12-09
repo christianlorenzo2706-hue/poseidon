@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.PointF
 import android.net.Uri
 import android.view.MotionEvent
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -102,8 +104,14 @@ fun PagedReader(
         key = { it },
         modifier = Modifier.fillMaxSize()
     ) { i ->
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            when (val st = session.states[i]) {
+        val st = session.states[i]
+        Box(
+            // Pendant le chargement (ou en cas d'erreur), les zones de toucher restent actives.
+            if (st is PageState.Ready) Modifier.fillMaxSize()
+            else Modifier.fillMaxSize().pointerInput(i) { detectTapGestures { p -> onTapZone(p.x / size.width.coerceAtLeast(1)) } },
+            contentAlignment = Alignment.Center
+        ) {
+            when (st) {
                 is PageState.Ready -> {
                     var decodeError by remember(st.info.file.path) { mutableStateOf<String?>(null) }
                     AndroidView(

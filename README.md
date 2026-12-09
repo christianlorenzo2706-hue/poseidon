@@ -2,10 +2,11 @@
 
 Poséidon est un navigateur Android moderne, rapide et sécurisé, pensé pour la lecture de mangas, manhwas, manhuas et BD en ligne.
 
-> **Version 0.1.0 — phase 1** : navigateur, onglets, bloqueur modulaire, verrouillage et Ariane.
-> Le lecteur d'images plein écran (phase 2) et la traduction Hermès (phase 3) ne sont **pas encore inclus** : aucun bouton ni réglage factice ne les représente dans l'application.
+> **Version 0.2.0 — phases 1 et 2** : navigateur, onglets, bloqueur modulaire, verrouillage, Ariane, **lecteur d'images plein écran et panneau de lecture rapide**.
+> La traduction Hermès (phase 3) n'est **pas encore incluse** : aucun bouton ni réglage factice ne la représente dans l'application.
+> La v0.2.0 s'installe par-dessus la v0.1.0 (même signature) ; vos données sont conservées (migration de base 1 → 2).
 
-## Fonctionnalités opérationnelles (v0.1.0)
+## Fonctionnalités opérationnelles (v0.2.0)
 
 ### Navigation
 - Barre d'adresse intelligente : adresse ou recherche détectée automatiquement, suggestions issues de l'historique et des favoris.
@@ -60,6 +61,28 @@ Poséidon est un navigateur Android moderne, rapide et sécurisé, pensé pour l
 - Le retour réutilise l'historique de l'onglet quand c'est possible (position de lecture du sommaire conservée).
 - Bouton flottant dans l'application (aucune permission de superposition) : déplaçable, aimanté aux bords, taille et opacité réglables, position sauvegardée, visible aussi en plein écran, masquable. Appui = retour au sommaire, appui long = réglages rapides. Il n'apparaît que lorsqu'un sommaire est connu.
 
+### Lecteur d'images plein écran (v0.2.0)
+- **Ouverture** : appui long sur une image → « Lire en plein écran » (le lecteur s'ouvre sur cette image, au sein du chapitre si elle en fait partie), ou Menu → « Mode lecture (images de la page) ».
+- Le même appui long propose aussi : ouvrir l'image dans un nouvel onglet, télécharger l'image, copier son adresse ; sur un lien : nouvel onglet, onglet privé, copier le lien.
+- **Détection des images du chapitre** (script `assets/js/reader_extract.js`, lecture seule du DOM) : balises `<img>` avec `src`, `currentSrc`, `srcset` (plus grande variante), `<picture>`, et attributs de chargement paresseux (`data-src`, `data-lazy-src`, `data-original`, `data-srcset`…). Filtrage : petites images, icônes/logos/avatars/bannières, espaceurs, domaines publicitaires connus (listes du bloqueur), doublons ; conservation du conteneur principal (lecteur) et de l'ordre du document.
+- **Chargement** : l'image d'origine est téléchargée avec les cookies de la WebView (y compris le profil privé), le `Referer` de la page et l'agent utilisateur — exactement ce que la page affiche déjà, sans contourner de protection. Les octets d'origine sont conservés (**aucune recompression**), 3 téléchargements en parallèle, préchargement limité (0 à 4 images suivantes + la précédente), cache disque limité à 150 Mo ; les images des onglets privés sont effacées à la fermeture du lecteur.
+- **Mode pages** (horizontal) : zoom par pincement, double appui, déplacement, glissement page suivante/précédente, zones de toucher sur les bords, sens **gauche → droite** ou **droite → gauche (manga japonais)**, ajustement automatique / largeur / hauteur / page entière, bouton « Taille réelle » (1 pixel image = 1 pixel écran). Décodage par tuiles hors du fil principal (Subsampling Scale Image View) : les très grandes images restent nettes sans saturer la mémoire.
+- **Mode webtoon** (défilement vertical continu) : les longues bandes sont découpées en tranches décodées à la demande (`BitmapRegionDecoder`, 2 décodages en parallèle hors du fil principal, cache mémoire borné à 1/6 du tas, 16–96 Mo) ; pincement à deux doigts, double appui (×2), déplacement horizontal une fois zoomé.
+- **Mode automatique** : webtoon si la majorité des images sont des bandes verticales (hauteur ≥ 2 × largeur), sinon pages.
+- **Position mémorisée par chapitre** (image et avancement dans la bande), clé = adresse normalisée (sans `#…`, `utm_*`, `fbclid`, `page`…) ; reprise automatique à la réouverture. Jamais enregistrée pour les onglets privés ; désactivable et effaçable dans Réglages → Lecteur d'images.
+- **Solutions de secours** quand aucune image n'est détectée : choix manuel parmi les images de la page (miniatures, sélection multiple), **capture de l'écran affiché**, ou **capture de toute la page** par défilement (jusqu'à 40 écrans, PNG sans perte) ; sinon un message explique l'incompatibilité (images dessinées en `<canvas>`, images `blob:`).
+- **Coupure réseau** : message clair par image, bouton « Recharger l'image », rechargement automatique des images en échec au retour du réseau.
+
+### Panneau de lecture rapide (v0.2.0)
+Discret et entièrement masquable (appui au centre de l'image ; il se masque seul après 3,5 s à l'ouverture ; seul un petit compteur « 3 / 24 » reste visible) :
+- Curseur de navigation dans le chapitre, titre et numéro d'image.
+- **Sommaire (Ariane)** : ferme le lecteur et revient au sommaire du manga (actif seulement si un sommaire est connu).
+- **Mode pages / webtoon**, **sens de lecture**, **ajustement**, **taille réelle**.
+- **Verrouillage de la rotation** (rétabli à la fermeture du lecteur).
+- **Luminosité** de la fenêtre (curseur) ou luminosité système ; la luminosité du système n'est jamais modifiée.
+- **Écran toujours allumé**.
+- **Page d'origine** : ferme le lecteur et fait défiler la page web jusqu'à l'image en cours.
+
 ### Cache et performances
 - Taille réelle du cache, vidage manuel, taille maximale (64 Mo à 1 Go) appliquée automatiquement en arrière-plan.
 - Effacement de l'historique, des cookies/données de sites, des sommaires Ariane.
@@ -82,22 +105,28 @@ com.poseidon.browser
 │               + assets/js/poseidon.js (Anti-Overlay, Anti-Clickbait, Anti-Popup)
 ├── security/   Gestionnaire de sécurité : LockPolicy (pur), CredentialStore (Keystore), LockManager
 ├── ariane/     Système Ariane : ArianeDetector et ArianeResolver (purs), ArianeManager
+├── reader/     Lecteur : ImageDetection et ReaderMath (purs), ReaderImageLoader, ReaderController
+│               + assets/js/reader_extract.js (détection des images du chapitre)
 ├── cache/      Gestionnaire de cache
 ├── data/       Room (historique, favoris, statistiques, sites, Ariane, session, téléchargements)
 │               et DataStore (préférences)
 └── ui/         Thème océan, écrans (navigateur, onglets, menus, réglages, verrouillage),
-                composants (bouton flottant Ariane, rangées de réglages)
+                composants (bouton flottant Ariane, rangées de réglages),
+                ui/reader (lecteur pages/webtoon, panneau rapide, menu d'appui long, secours)
 ```
 
 Plus de détails : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-Les parties logiques (heuristiques d'Ariane, correspondance des filtres, règles de verrouillage, barre d'adresse) n'ont aucune dépendance Android et sont couvertes par des tests unitaires.
+Les parties logiques (heuristiques d'Ariane, correspondance des filtres, règles de verrouillage, barre d'adresse, filtrage des images du lecteur, clés de position, calculs d'ajustement et de découpage) n'ont aucune dépendance Android et sont couvertes par des tests unitaires.
 
 ## Tests réalisés
 
-- 28 tests unitaires JVM (filtres, modules indépendants, images jamais bloquées, heuristiques Ariane, règles de verrouillage, PBKDF2, barre d'adresse) : `./gradlew testDebugUnitTest`.
+- 43 tests unitaires JVM : `./gradlew testDebugUnitTest`.
+  - v0.1.0 (28) : filtres, modules indépendants, images jamais bloquées, heuristiques Ariane, règles de verrouillage, PBKDF2, barre d'adresse.
+  - v0.2.0 (15) : détection des images de chapitre (ordre du document, petites images, publicités par indice et par domaine, chargement paresseux, doublons, schémas refusés, espaceurs, groupe principal, image appuyée, détection webtoon), position de lecture (normalisation de la clé de chapitre, reprise bornée), ajustement, sous-échantillonnage, découpage des bandes, ordre de préchargement.
+- v0.2.0 vérifié sur émulateur Android 13 : installation **par-dessus la v0.1.0** (même signature, versionCode 1 → 2) avec conservation des réglages et migration de la base sans erreur ; nouvelle entrée de menu « Mode lecture » (grisée sans page chargée) ; écran Réglages → Lecteur d'images.
 - Vérifié sur émulateur Android 13 : démarrage, accueil, menu, réglages, activation d'un code PIN, verrouillage à l'extinction de l'écran, rejet d'un mauvais code, déverrouillage avec le bon code, récupération après arrêt du moteur de rendu.
-- **Non vérifié sur appareil** : le rendu de pages web (l'émulateur de test, sans accélération matérielle et avec une WebView ancienne, fait planter le moteur de rendu y compris pour l'application WebView Shell de Google). Le blocage réel (réseau, popups, redirections, overlays, clics invisibles), Ariane sur de vraies pages et la biométrie doivent donc être confirmés sur un téléphone réel.
+- **Non vérifié sur appareil** : le rendu de pages web (l'émulateur de test, sans accélération matérielle et avec une WebView 101, fait planter le moteur de rendu y compris pour l'application WebView Shell de Google ; nouvel essai en v0.2.0 avec un autre modèle de processeur émulé et V8 sans JIT : même plantage). Le blocage réel, Ariane sur de vraies pages, la biométrie et **tout le lecteur sur de vraies pages** (détection, chargement, gestes, modes, panneau, captures) doivent donc être confirmés sur un téléphone réel.
 
 ## Compilation
 
@@ -144,6 +173,7 @@ python3 tools/build_filters.py /tmp/l
 | androidx.biometric | 1.1.0 | Empreinte digitale |
 | androidx.room (runtime, ktx, compiler via KSP) | 2.6.1 | Données persistantes |
 | androidx.datastore:datastore-preferences | 1.1.1 | Préférences |
+| com.davemorrissey.labs:subsampling-scale-image-view-androidx | 3.10.0 | Lecteur : zoom et décodage par tuiles (Apache 2.0) |
 | kotlinx-coroutines-android | 1.9.0 | Traitements asynchrones |
 | junit | 4.13.2 | Tests unitaires |
 
@@ -151,9 +181,14 @@ Moteur web : Android System WebView (Chromium), mis à jour par le Play Store.
 
 Listes de filtrage intégrées : EasyList et EasyPrivacy (© EasyList authors, GPLv3 / CC BY-SA 3.0, <https://easylist.to>) et la liste de serveurs publicitaires de Peter Lowe (<https://pgl.yoyo.org/adservers/>).
 
-## Limites connues (v0.1.0)
+## Limites connues (v0.2.0)
 
-- **Pas encore inclus** : lecteur d'images plein écran (phase 2), Hermès OCR + traduction (phase 3), panneau de lecture rapide.
+- **Pas encore inclus** : Hermès OCR + traduction (phase 3) — donc pas de bouton de langue, de traduction ni « afficher l'original » au sens traduction dans le panneau rapide.
+- Lecteur : les images dessinées dans un `<canvas>` ou chargées en `blob:` ne sont pas extractibles (utiliser la capture). Les images servies uniquement à la WebView par un mécanisme non reproductible (jeton éphémère en JavaScript, en-têtes spécifiques) peuvent être refusées par le serveur : le lecteur affiche alors l'erreur HTTP ; la capture reste possible.
+- Lecteur : la détection se fait sur les images déjà présentes dans le DOM ; un site qui n'insère les pages suivantes qu'au défilement n'expose que celles déjà insérées (faire défiler la page puis relancer, ou utiliser la capture de toute la page).
+- Mode webtoon : les tranches sont décodées à la résolution de l'écran (sous-échantillonnées seulement si l'image fait au moins deux fois la largeur de l'écran) ; le zoom ×4 peut donc paraître légèrement moins net qu'en mode pages. Les GIF ne sont pas découpés (affichés en une seule image).
+- Lecteur : les zones de toucher (bords gauche/droit) n'existent qu'en mode pages ; en mode webtoon un appui affiche/masque le panneau.
+- La capture de page utilise le dessin logiciel de la WebView : les vidéos et contenus WebGL peuvent apparaître vides.
 - Blocage réseau par domaines et chemins de scripts : les règles cosmétiques d'EasyList (`##`) et les règles restreintes à un site ne sont pas appliquées ; certaines publicités servies par le site lui-même peuvent passer.
 - Anti-Redirect se base sur le signal « geste utilisateur » de la WebView : une redirection légitime déclenchée par script (connexion, page d'attente) peut être interceptée ; le bandeau permet de l'ouvrir ou d'autoriser le site.
 - Les fenêtres ouvertes sans adresse (`about:blank` rempli par script) ne sont pas ouvertes.

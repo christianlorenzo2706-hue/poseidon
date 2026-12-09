@@ -15,8 +15,19 @@
 | Moteur de blocage | `FilterParser`, `FilterSet`, `FilterEngine`, `AdBlockManager`, `assets/js/poseidon.js` | Listes, décision réseau dans `shouldInterceptRequest`, modules de page via script de début de document + `WebMessageListener`, configuration par site, statistiques |
 | Gestionnaire de sécurité | `LockPolicy`, `CredentialStore`, `LockManager`, `LockScreen` | Événements de verrouillage (écran éteint, arrière-plan via `ProcessLifecycleOwner`, démarrage à froid, fermeture), stockage PBKDF2 + Keystore, biométrie |
 | Système Ariane | `ArianeDetector`, `ArianeResolver`, `ArianeManager`, `ArianeFloatingButton` | Classification des pages, mémoire par onglet, sommaires appris/manuels (Room), bouton flottant |
-| Gestionnaire de cache | `CacheManager` | Taille, vidage, limite maximale |
-| Données | `AppDatabase` + DAO, `SettingsRepository` | Room (7 tables), DataStore |
+| Lecteur d'images | `ImageDetection`, `ReaderMath` (purs), `ReaderImageLoader`, `ReaderController`, `assets/js/reader_extract.js`, `ui/reader/*` | Détection des images du chapitre, téléchargement des originaux, préchargement, position par chapitre, secours (choix manuel, captures), écrans pages/webtoon, panneau rapide, menu d'appui long |
+| Gestionnaire de cache | `CacheManager` | Taille, vidage, limite maximale (le cache du lecteur est exclu du vidage automatique et limité à 150 Mo par le lecteur) |
+| Données | `AppDatabase` + DAO, `SettingsRepository` | Room (8 tables, version 2), DataStore |
+
+## Lecteur (v0.2.0)
+1. **Ouverture** : `BrowserController.handleLongPress` (`WebView.HitTestResult`) publie `longPress` → `LongPressMenu` ; ou Menu → `ReaderController.openFromPage(tab)`.
+2. **Détection** : `evaluateJavascript(reader_extract.js)` renvoie un JSON de candidats (adresse résolue, tailles naturelle et affichée, conteneur lecteur, indice publicitaire, chargement paresseux, clé du conteneur parent, nombre de `<canvas>` et d'images `blob:`). `ImageDetection.chapterImages` filtre (schéma, espaceurs, doublons, domaines publicitaires via `FilterEngine.isKnownAdHost`, tailles minimales 300 × 150 px, groupe principal) en gardant l'ordre du document.
+3. **Session** : `ReaderSession` (pages, état de chaque page `Loading/Ready/Failed`, index et avancement). La position est relue dans la table `reader_position` (clé `ReaderMath.chapterKey`) et réécrite 800 ms après chaque changement et à la fermeture (jamais pour un onglet privé).
+4. **Chargement** : `ReaderImageLoader` (HttpURLConnection, cookies du `CookieManager` ou du profil privé, `Referer`, agent utilisateur, redirections suivies, réponses texte refusées). Fichier d'origine écrit dans `cacheDir/reader` (ou `reader-private`, effacé à la fermeture), jamais recompressé. Préchargement : `ReaderMath.preloadOrder`.
+5. **Affichage** : mode pages = `HorizontalPager` (sens inversé pour la lecture japonaise) + `PageImageView` (SubsamplingScaleImageView : décodage en tâche de fond, tuiles, gestes, `requestDisallowInterceptTouchEvent` coopérant avec le pager) ; mode webtoon = `LazyColumn` de tranches (`ReaderMath.slices`) décodées par `StripDecoder` (`BitmapRegionDecoder` + `LruCache` borné, décodeurs libérés à la fermeture).
+6. **Secours** : `ReaderFallback` → choix manuel (`ManualPicker`), `capture(scrolling)` (dessin de la WebView dans un bitmap, PNG), ou message d'incompatibilité.
+7. **Fenêtre** : `MainActivity` passe en immersif tant qu'une session est ouverte ; `ReaderScreen` règle la luminosité de la fenêtre et l'orientation, et les rétablit à la fermeture.
+8. **Réseau** : `BrowserController.onOnline` → `ReaderController.onOnline` relance les images en échec.
 
 ## Flux d'une requête
 1. `shouldInterceptRequest` (thread réseau) : la page principale n'est jamais bloquée ; pour une sous-ressource, `FilterEngine.shouldBlock` teste dans l'ordre AdBlock → Anti-Tracker → Anti-Script, chacun seulement s'il est actif pour le site (`AdBlockManager.isActive` : activation globale, pause temporaire, liste blanche, réglage du site).
@@ -26,5 +37,4 @@
 5. Script de page : demande sa configuration (`hello`) et reçoit les modules actifs ; signale chaque élément retiré (`overlay:1`, `clickbait:1`, `popup:1`).
 
 ## Préparation des phases suivantes
-- **Phase 2 (lecteur plein écran)** : ajouter un paquet `reader/` (lecteur d'images) alimenté par le `BrowserController` (images de la page via un script dédié). Le mode plein écran immersif, `keepScreenOn` et Ariane (`BrowserController.arianeGo`) sont déjà réutilisables par le panneau de lecture rapide.
-- **Phase 3 (Hermès)** : paquets `ocr/`, `translation/`, `rendering/`, branchés sur le lecteur ; le gestionnaire de cache accueillera le cache des traductions ; les préférences s'ajoutent à `AppSettings`.
+- **Phase 3 (Hermès)** : paquets `ocr/`, `translation/`, `rendering/`, branchés sur le lecteur : chaque `PageState.Ready` fournit le fichier d'origine et ses dimensions (`ImageInfo`), point d'entrée naturel de l'OCR ; la traduction rendue pourra être affichée par-dessus `PageImageView` / les tranches webtoon. Le panneau rapide accueillera alors les commandes Hermès (activation, langue, « afficher l'original »), absentes tant qu'elles ne fonctionnent pas. Le gestionnaire de cache accueillera le cache des traductions ; les préférences s'ajoutent à `AppSettings`.
