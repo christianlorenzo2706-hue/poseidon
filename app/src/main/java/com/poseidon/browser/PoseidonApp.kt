@@ -46,6 +46,8 @@ class PoseidonApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Version de développement uniquement : inspection des pages depuis un ordinateur (jamais en version publiée).
+        if (BuildConfig.DEBUG) android.webkit.WebView.setWebContentsDebuggingEnabled(true)
         container = AppContainer(this)
         container.start()
     }

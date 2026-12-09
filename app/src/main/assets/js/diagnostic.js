@@ -81,6 +81,9 @@
   L.push('meta viewport : ' + (o.viewportMeta.length ? o.viewportMeta.join(' | ') : 'absente'));
   L.push('Scripts Poséidon dans la page : page=' + o.poseidonPageScript + ', desktop.js=' + o.poseidonDesktopScript + ', ajustement=' + (o.poseidonFit ? JSON.stringify(o.poseidonFit) : 'non'));
   L.push('localStorage : ' + (o.localStorage ? 'disponible' : 'INDISPONIBLE') + ' | cookies : ' + o.cookiesEnabled);
+  var ss = -1; try { ss = sessionStorage.length; } catch (e) {}
+  L.push('document.referrer : ' + (document.referrer || '(vide)') + ' | window.opener : ' + (window.opener ? 'présent' : 'absent') +
+    ' | sessionStorage : ' + (ss < 0 ? 'INDISPONIBLE' : ss + ' clé(s)') + ' | history.length : ' + history.length);
   L.push('html : ' + kv(css(document.documentElement)));
   if (document.body) L.push('body' + (document.body.className ? '.' + document.body.className : '') + ' : ' + kv(css(document.body)));
   if (!images.length) L.push('Aucune grande image visible.');

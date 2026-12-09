@@ -90,7 +90,8 @@
     for (var d = 0; p && p !== stop && p !== document.body && p !== de && d < 6; p = p.parentElement, d++) {
       var cs = getComputedStyle(p);
       if (p.tagName === 'PICTURE') { set(p, 'display', 'block'); continue; }
-      if (p.clientWidth < Math.min(w, vw)) { set(p, 'min-width', Math.min(w, vw) + 'px'); set(p, 'max-width', 'none'); }
+      // Conteneur au moins aussi large que l'image : rien ne déborde hors d'atteinte (même en rtl).
+      if (p.clientWidth < w) { set(p, 'min-width', w + 'px'); set(p, 'max-width', 'none'); }
       if (cs.transform && cs.transform !== 'none') set(p, 'transform', 'none');
       if (cs.zoom && cs.zoom !== '1' && cs.zoom !== 'normal') set(p, 'zoom', '1');
       if (cs.float !== 'none') set(p, 'float', 'none');

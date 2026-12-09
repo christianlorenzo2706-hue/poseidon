@@ -1,0 +1,65 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Galerie de test</title><style>body{margin:0;font-family:sans-serif;background:#222;color:#eee}.hidden{display:none!important}
+.g{display:flex;flex-wrap:wrap;gap:8px;padding:8px}.g a{display:block}.g img{width:100px;height:143px;display:block}
+.rnav{height:40px;background:#111;display:flex;align-items:center;gap:6px;padding:0 8px}.brand{color:#fff;margin-right:auto;text-decoration:none}
+#readerImages{text-align:center;overflow:auto}#readerImages img{display:inline-block}
+#rlog{position:fixed;left:0;bottom:0;right:0;max-height:30vh;overflow:auto;font-size:9px;background:rgba(0,0,0,.7);margin:0;white-space:pre-wrap}
+h3{margin:8px}</style></head>
+<body><div id="gallery">
+<h3>1. Lecteur sur une nouvelle page (reader.html#n)</h3><div class="g" id="g1"><a data-p="1" ><img src="img/t1.jpg" alt="miniature 1"></a>
+<a data-p="2" ><img src="img/t2.jpg" alt="miniature 2"></a>
+<a data-p="3" ><img src="img/t3.jpg" alt="miniature 3"></a>
+<a data-p="4" ><img src="img/t4.jpg" alt="miniature 4"></a>
+<a data-p="5" ><img src="img/t5.jpg" alt="miniature 5"></a>
+<a data-p="6" ><img src="img/t6.jpg" alt="miniature 6"></a></div>
+<h3>2. Lecteur dans la même page (hash #r=n)</h3><div class="g" id="g2"><a data-p="1" ><img src="img/t1.jpg" alt="miniature 1"></a>
+<a data-p="2" ><img src="img/t2.jpg" alt="miniature 2"></a>
+<a data-p="3" ><img src="img/t3.jpg" alt="miniature 3"></a>
+<a data-p="4" ><img src="img/t4.jpg" alt="miniature 4"></a>
+<a data-p="5" ><img src="img/t5.jpg" alt="miniature 5"></a>
+<a data-p="6" ><img src="img/t6.jpg" alt="miniature 6"></a></div>
+<h3>3. Lecteur dans la même page (pushState ?r=n)</h3><div class="g" id="g3"><a data-p="1" ><img src="img/t1.jpg" alt="miniature 1"></a>
+<a data-p="2" ><img src="img/t2.jpg" alt="miniature 2"></a>
+<a data-p="3" ><img src="img/t3.jpg" alt="miniature 3"></a>
+<a data-p="4" ><img src="img/t4.jpg" alt="miniature 4"></a>
+<a data-p="5" ><img src="img/t5.jpg" alt="miniature 5"></a>
+<a data-p="6" ><img src="img/t6.jpg" alt="miniature 6"></a></div>
+<h3>4. Nouvel onglet (target=_blank)</h3><div class="g" id="g4"><a data-p="1" target="_blank"><img src="img/t1.jpg" alt="miniature 1"></a>
+<a data-p="2" target="_blank"><img src="img/t2.jpg" alt="miniature 2"></a>
+<a data-p="3" target="_blank"><img src="img/t3.jpg" alt="miniature 3"></a>
+<a data-p="4" target="_blank"><img src="img/t4.jpg" alt="miniature 4"></a>
+<a data-p="5" target="_blank"><img src="img/t5.jpg" alt="miniature 5"></a>
+<a data-p="6" target="_blank"><img src="img/t6.jpg" alt="miniature 6"></a></div>
+<h3>5. window.open</h3><div class="g" id="g5"><a data-p="1" ><img src="img/t1.jpg" alt="miniature 1"></a>
+<a data-p="2" ><img src="img/t2.jpg" alt="miniature 2"></a>
+<a data-p="3" ><img src="img/t3.jpg" alt="miniature 3"></a>
+<a data-p="4" ><img src="img/t4.jpg" alt="miniature 4"></a>
+<a data-p="5" ><img src="img/t5.jpg" alt="miniature 5"></a>
+<a data-p="6" ><img src="img/t6.jpg" alt="miniature 6"></a></div>
+</div>
+<div id="reader" class="hidden">
+ <div class="rnav"><a class="brand" href="index.html">Gallery Info</a>
+  <button id="next" aria-label="Suivante">&#9664;</button><button id="prev" aria-label="Précédente">&#9654;</button>
+  <button id="fs" aria-label="Plein écran">&#x26F6;</button>
+  <select id="sel"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
+ <div id="readerImages" dir="rtl"></div>
+ <pre id="rlog"></pre>
+</div>
+<script src="reader-core.js"></script><script>
+function setHref(id, f){ [].forEach.call(document.querySelectorAll('#'+id+' a'), function(a){ a.href = f(+a.dataset.p); }); }
+setHref('g1', function(p){ return 'reader.html#' + p; });
+setHref('g2', function(p){ return '#r=' + p; });
+setHref('g3', function(p){ return '?r=' + p; });
+setHref('g4', function(p){ return 'reader.html#' + p; });
+setHref('g5', function(p){ return 'reader.html#' + p; });
+[].forEach.call(document.querySelectorAll('#g3 a'), function(a){ a.onclick = function(e){ e.preventDefault(); history.pushState({r:+a.dataset.p}, '', a.href); route(); }; });
+[].forEach.call(document.querySelectorAll('#g5 a'), function(a){ a.onclick = function(e){ e.preventDefault(); window.open(a.href); }; });
+var started = false;
+function openReader(n){ document.getElementById('gallery').classList.add('hidden'); document.getElementById('reader').classList.remove('hidden');
+  window.scrollTo(0,0); if (!started) { started = true; initReader(n); } else show(n); }
+function closeReader(){ document.getElementById('reader').classList.add('hidden'); document.getElementById('gallery').classList.remove('hidden'); }
+function currentPage(){ var m = location.hash.match(/r=(\d+)/) || location.search.match(/r=(\d+)/); return m ? +m[1] : 0; }
+function route(){ var n = currentPage(); if (n) openReader(n); else closeReader(); }
+function go(n){ if (location.search.indexOf('r=') >= 0) { history.pushState({r:n}, '', '?r=' + n); route(); } else location.hash = '#r=' + n; }
+window.addEventListener('hashchange', route); window.addEventListener('popstate', route);
+route();
+</script></body></html>

@@ -658,7 +658,13 @@ class BrowserController(
     }
 
     fun openInNewTab(url: String, opener: BrowserTab) {
-        tabs.newTab(url, isPrivate = opener.isPrivate, select = true, afterCurrent = true)
+        val tab = tabs.newTab(url, isPrivate = opener.isPrivate, select = false, afterCurrent = true)
+        // Diagnostic en cours : le nouvel onglet (lecteur ouvert dans une nouvelle fenêtre) est suivi de la même façon.
+        tab.isolation = opener.isolation
+        tab.diagLive = opener.diagLive
+        tab.logNative("Ouvert comme nouvelle fenêtre depuis ${opener.url} : chargé dans un nouvel onglet " +
+            "(window.opener, sessionStorage et Referer de l'ouvreur non transmis)")
+        tabs.select(tabs.indexOf(tab))
     }
 
     // ---------------- Actions utilisateur ----------------

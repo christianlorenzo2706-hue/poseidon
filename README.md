@@ -2,12 +2,13 @@
 
 Poséidon est un navigateur Android moderne, rapide et sécurisé, pensé pour la lecture de mangas, manhwas, manhuas et BD en ligne.
 
-> **Version 0.2.1** : correctif d'affichage des pages (voir ci-dessous) et « Version pour ordinateur ».
+> **Version 0.2.2** : diagnostic d'affichage (mode développeur), bascules d'isolation, « Ajuster l'image à l'écran », desktop.js limité à la version pour ordinateur.
+> **Version 0.2.1** : WebView dimensionnée avant le premier chargement, agent Chrome et « Version pour ordinateur ».
 > **Version 0.2.0 — phases 1 et 2** : navigateur, onglets, bloqueur modulaire, verrouillage, Ariane, **lecteur d'images plein écran et panneau de lecture rapide**.
 > La traduction Hermès (phase 3) n'est **pas encore incluse** : aucun bouton ni réglage factice ne la représente dans l'application.
 > La v0.2.0 s'installe par-dessus la v0.1.0 (même signature) ; vos données sont conservées (migration de base 1 → 2).
 
-## Fonctionnalités opérationnelles (v0.2.1)
+## Fonctionnalités opérationnelles (v0.2.2)
 
 ### Navigation
 - Barre d'adresse intelligente : adresse ou recherche détectée automatiquement, suggestions issues de l'historique et des favoris.
@@ -21,8 +22,17 @@ Poséidon est un navigateur Android moderne, rapide et sécurisé, pensé pour l
 - Partage de la page, ouverture des liens externes (Poséidon peut être choisi comme navigateur par défaut).
 - Gestion des pertes de connexion : page d'erreur avec « Réessayer », indicateur « Hors ligne » et rechargement automatique au retour du réseau.
 
+### Image du lecteur d'un site affichée en petit (v0.2.2)
+- **Problème signalé** : sur une galerie, après un appui sur une miniature, le lecteur **du site** s'ouvre (barre et boutons corrects) mais l'image reste petite en haut à droite, alors que Chrome l'affiche en pleine largeur.
+- **Cause : non prouvée à ce jour.** L'hypothèse de la v0.2.1 (WebView chargée avant d'avoir sa taille) **n'a pas corrigé** le problème. Sans l'adresse du site et sans moteur de rendu fonctionnel sur l'émulateur de test, la cause n'a pas pu être reproduite ; la v0.2.2 fournit donc les outils pour l'établir sur le téléphone (ci-dessous) au lieu d'un correctif approximatif.
+- **Mode développeur** (Réglages → Développeur) puis menu « Diagnostic d'affichage » : rapport copiable / partageable avec, pour chaque grande image visible, tailles naturelle / client / offset, `getBoundingClientRect`, `currentSrc`, `srcset`, `<source>`, attributs de chargement différé, largeur disponible du parent, CSS calculé de l'image et de 6 parents (largeur, hauteur, max-*, position, transform, zoom, display, float, object-fit, overflow, flex, grid…) et un verdict « miniature » / « haute résolution affichée trop petite » ; état de la page (innerWidth, clientWidth, devicePixelRatio, visualViewport, balise viewport, UA réel, referrer, opener, sessionStorage, localStorage) ; réglages WebView, injections actives, modules actifs et **requêtes bloquées** de la page.
+- **Journal en direct** : suit, sans recharger et sans modifier la mise en page, chaque ajout ou changement d'image (src, srcset, style, taille), chargement, erreur, redimensionnement, navigation hash / pushState / popstate et plein écran, **avec la taille du viewport à cet instant**, ainsi que les évènements côté application (taille de la vue WebView, échelle, pages) et toutes les requêtes de la page. Il continue dans un nouvel onglet ouvert par le site (nouvelle fenêtre).
+- **Bascules d'isolation** (onglet actuel, temporaires) : UA natif, script de page, desktop.js, `useWideViewPort`, `loadWithOverviewMode`, chacun des 7 modules ; « Configuration minimale », « Tout réactiver » et **réactivation progressive** brique par brique.
+- **Ajuster l'image à l'écran** (menu) : Automatique, Largeur, Hauteur, Taille originale, Plein écran. Seules l'image du lecteur identifiée et ses conteneurs directs sont modifiés (jamais toutes les images), proportions conservées, image centrée, défilement possible, rien n'est coupé ; réappliqué automatiquement quand le lecteur change d'image (observateur limité au conteneur du lecteur, déconnecté au retrait). Si le site propose une meilleure source (`srcset`, attributs de chargement différé), elle est demandée ; l'image n'est jamais remplacée par une copie, sa résolution d'origine reste disponible (lecteur Poséidon, futur OCR).
+- **desktop.js** n'est plus installé que dans les onglets en version pour ordinateur (retiré dès le retour en mobile ; il garde en plus sa vérification de l'agent utilisateur).
+
 ### Affichage des pages comme dans Chrome (v0.2.1)
-- **Correctif** : une page pouvait s'afficher minuscule, coincée dans un coin, avec un grand vide autour (alors que Chrome l'affiche en pleine largeur). Cause : la WebView d'un onglet était créée et chargée **avant d'être attachée à l'écran, donc avec une largeur de 0** ; le moteur calculait alors la fenêtre de mise en page et le zoom initial (mode « vue d'ensemble ») avec une taille fausse. Selon que la mise en page arrivait avant ou après le chargement réseau, la page était correcte ou minuscule (d'où le côté intermittent). Désormais la WebView reçoit sa **taille réelle avant le premier chargement** (taille de la zone web mesurée par l'hôte Compose, écran à défaut), puis suit les redimensionnements normalement.
+- La WebView reçoit sa taille réelle avant le premier chargement (taille de la zone web mesurée par l'hôte Compose, écran à défaut), puis suit les redimensionnements. Mesure de prudence : elle **n'a pas résolu** le problème d'image ci-dessus.
 - **Agent utilisateur « Chrome »** : l'agent par défaut d'une WebView contient `; wv` et `Version/4.0`, par lesquels certains sites reconnaissent une WebView et servent une autre mise en page. Poséidon envoie désormais l'agent de Chrome Android (`Mozilla/5.0 (Linux; Android 10; K) … Chrome/<version de la WebView>.0.0.0 Mobile Safari/537.36`).
 - **Version pour ordinateur** : case à cocher dans le menu, par onglet. Elle applique l'agent de Chrome sur Linux (`X11; Linux x86_64`, sans `Mobile`), ignore le viewport mobile de la page (largeur de mise en page 1280 px, vue d'ensemble) et recharge la page sans cache. Le choix est mémorisé **par site** (sauf en navigation privée), s'applique aux onglets réveillés et aux navigations vers un autre site, et une option « Version pour ordinateur par défaut » existe dans Réglages → Général (avec la liste des sites mémorisés, effaçable).
 
@@ -127,11 +137,14 @@ Les parties logiques (heuristiques d'Ariane, correspondance des filtres, règles
 
 ## Tests réalisés
 
-- 48 tests unitaires JVM (dont 5 en v0.2.1 : agents utilisateurs mobile/ordinateur, repli sans version de Chrome, choix par site) : `./gradlew testDebugUnitTest`.
+- 55 tests unitaires JVM : `./gradlew testDebugUnitTest`.
+  - v0.2.2 (7) : bascules d'isolation (normal, minimal, réactivation progressive une brique à la fois, description), décodage des résultats JavaScript, ressources d'un lecteur de galerie jamais bloquées par les listes embarquées (scripts, CSS et images du CDN) alors que les régies de la même page le sont.
+  - v0.2.1 (5) : agents utilisateurs mobile/ordinateur, repli sans version de Chrome, choix par site.
   - v0.1.0 (28) : filtres, modules indépendants, images jamais bloquées, heuristiques Ariane, règles de verrouillage, PBKDF2, barre d'adresse.
   - v0.2.0 (15) : détection des images de chapitre (ordre du document, petites images, publicités par indice et par domaine, chargement paresseux, doublons, schémas refusés, espaceurs, groupe principal, image appuyée, détection webtoon), position de lecture (normalisation de la clé de chapitre, reprise bornée), ajustement, sous-échantillonnage, découpage des bandes, ordre de préchargement.
 - v0.2.0 vérifié sur émulateur Android 13 : installation **par-dessus la v0.1.0** (même signature, versionCode 1 → 2) avec conservation des réglages et migration de la base sans erreur ; nouvelle entrée de menu « Mode lecture » (grisée sans page chargée) ; écran Réglages → Lecteur d'images.
 - Vérifié sur émulateur Android 13 : démarrage, accueil, menu, réglages, activation d'un code PIN, verrouillage à l'extinction de l'écran, rejet d'un mauvais code, déverrouillage avec le bon code, récupération après arrêt du moteur de rendu.
+- v0.2.2 : comparaisons de rendu dans Chrome sans interface en émulation mobile (412 px, DPR 2,625) — lecteur hitomi.la (mobile, UA WebView, scripts Poséidon, UA ordinateur ± desktop.js, préférences d'ajustement en cookie, fenêtre de taille fausse au chargement) et site de test local galerie → lecteur (nouvelle page, hash, pushState, `target=_blank`, `window.open`, page suivante) : image en pleine largeur dans tous les cas, **défaut non reproduit hors WebView**. « Ajuster l'image à l'écran » vérifié sur une image volontairement réduite en haut à droite (Automatique / Largeur / Hauteur / Taille originale, réapplication à la page suivante, retrait complet). Émulateur Android 14 (WebView 113) : l'application démarre, mais le moteur de rendu plante (signal 5) comme sur Android 13 — **rendu WebView réel non vérifié**.
 - v0.2.1 : installation par-dessus la v0.2.0 vérifiée sur émulateur (versionCode 3). **Non vérifié** : le correctif de taille, l'agent utilisateur envoyé et la case « Version pour ordinateur » sur une vraie page (le moteur de rendu de l'émulateur plante ; à confirmer sur téléphone).
 - **Non vérifié sur appareil** : le rendu de pages web (l'émulateur de test, sans accélération matérielle et avec une WebView 101, fait planter le moteur de rendu y compris pour l'application WebView Shell de Google ; nouvel essai en v0.2.0 avec un autre modèle de processeur émulé et V8 sans JIT : même plantage). Le blocage réel, Ariane sur de vraies pages, la biométrie et **tout le lecteur sur de vraies pages** (détection, chargement, gestes, modes, panneau, captures) doivent donc être confirmés sur un téléphone réel.
 
@@ -188,7 +201,7 @@ Moteur web : Android System WebView (Chromium), mis à jour par le Play Store.
 
 Listes de filtrage intégrées : EasyList et EasyPrivacy (© EasyList authors, GPLv3 / CC BY-SA 3.0, <https://easylist.to>) et la liste de serveurs publicitaires de Peter Lowe (<https://pgl.yoyo.org/adservers/>).
 
-## Limites connues (v0.2.0)
+## Limites connues (v0.2.2)
 
 - **Pas encore inclus** : Hermès OCR + traduction (phase 3) — donc pas de bouton de langue, de traduction ni « afficher l'original » au sens traduction dans le panneau rapide.
 - Lecteur : les images dessinées dans un `<canvas>` ou chargées en `blob:` ne sont pas extractibles (utiliser la capture). Les images servies uniquement à la WebView par un mécanisme non reproductible (jeton éphémère en JavaScript, en-têtes spécifiques) peuvent être refusées par le serveur : le lecteur affiche alors l'erreur HTTP ; la capture reste possible.
