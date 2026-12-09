@@ -41,7 +41,7 @@ object BubbleDetector {
         val bg = percentile(inside, 0.9f)
         // fond sombre : pas une bulle classique (texte sur décor ou cartouche noir)
         if (bg < 150) return Result(null, emptyList(), bg)
-        val threshold = (bg - 70).coerceAtLeast(90)
+        val threshold = (bg - 40).coerceAtLeast(110)
         val w = img.width; val h = img.height
         val visited = BooleanArray(w * h)
         val stack = IntArray(w * h)
@@ -66,9 +66,13 @@ object BubbleDetector {
             if (y < h - 1) { val j = i + w; if (!visited[j] && img.px[j] >= threshold) { visited[j] = true; stack[sp++] = j } }
         }
         // fuite : surface trop grande, ou boîte démesurée par rapport au texte, ou bord de page touché sur un grand côté
+        // la zone claire doit entourer le texte : une petite zone fermée (intérieur des lettres d'une
+        // onomatopée blanche cernée de noir) n'est pas une bulle
+        val fillW = (maxX - minX + 1).toFloat(); val fillH = (maxY - minY + 1).toFloat()
+        val tooSmall = fillW < tb.width * 0.95f || fillH < tb.height * 0.95f || fillW * fillH < tb.width.toFloat() * tb.height * 1.3f
         val touchesOpenSide = (minX == 0 && !edges.left) || (maxX == w - 1 && !edges.right) ||
             (minY == 0 && !edges.top) || (maxY == h - 1 && !edges.bottom)
-        if (leaked || touchesOpenSide || (minX == 0 && maxX == w - 1) || (minY == 0 && maxY == h - 1)) {
+        if (leaked || tooSmall || touchesOpenSide || (minX == 0 && maxX == w - 1) || (minY == 0 && maxY == h - 1)) {
             return Result(null, emptyList(), bg)
         }
         // forme intérieure : pour chaque rangée, étendue entre le premier et le dernier pixel rempli

@@ -399,6 +399,9 @@ class HermesController(
         val rtl = script == OcrScript.JAPANESE || settings.readerDirection == ReadingDirection.RTL
         val groups = withContext(Dispatchers.Default) { analyzer.groups(info, lines, rtl) }
         val language = if (src != "auto") src else identify(groups.joinToString(" ") { it.text }, script)
+        if (com.poseidon.browser.BuildConfig.DEBUG) groups.forEach { g ->
+            Log.d("Hermes", "group ${g.id} '${g.text}' box=${g.textBox} bubble=${g.bubble} sfx=${g.sfx} bg=${g.background} lines=${g.lines.size}")
+        }
         val a = PageAnalysis(info.width, info.height, script, language, groups)
         hs.analyses[aKey] = a
         return a

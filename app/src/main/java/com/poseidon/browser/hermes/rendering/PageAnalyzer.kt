@@ -73,9 +73,11 @@ class PageAnalyzer(private val patchDir: File) {
 
     /** Fenêtre autour du texte, réduite à ~500 px de côté, puis remplissage (BubbleDetector). */
     private fun detectBubble(info: ImageInfo, d: BitmapRegionDecoder?, textBox: Box, cs: Int): BubbleDetector.Result {
-        val window = textBox.inflate((textBox.width * 1.2f + cs * 4).toInt(), (textBox.height * 1.2f + cs * 4).toInt()).clamp(info.width, info.height)
+        // la bulle peut être bien plus haute ou large que le texte (deux lignes dans une grande bulle) : fenêtre carrée
+        val d = (maxOf(textBox.width, textBox.height) * 1.3f + cs * 6).toInt()
+        val window = textBox.inflate(d, d).clamp(info.width, info.height)
         var sample = 1
-        while (maxOf(window.width, window.height) / sample > 520) sample *= 2
+        while (maxOf(window.width, window.height) / sample > 1100) sample *= 2
         val bmp = try { decodeRegion(info, d, window, sample) } catch (_: Exception) { null } ?: return BubbleDetector.Result(null, emptyList(), 255)
         try {
             val w = bmp.width; val h = bmp.height

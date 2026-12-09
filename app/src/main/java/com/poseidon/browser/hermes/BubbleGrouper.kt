@@ -97,9 +97,10 @@ object BubbleGrouper {
      * que la médiane de la page, ou mot isolé très court hors bulle en grands caractères.
      */
     fun looksLikeSfx(groupCharSize: Int, medianCharSize: Int, inBubble: Boolean, text: String): Boolean {
-        if (inBubble) return false
         if (medianCharSize <= 0) return false
         val ratio = groupCharSize.toFloat() / medianCharSize
+        // très grands caractères : onomatopée même si une zone fermée l'entoure
+        if (inBubble) return ratio >= 2.4f
         val letters = text.count { it.isLetter() }
         return ratio >= 1.8f || (ratio >= 1.3f && letters <= 4)
     }

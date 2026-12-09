@@ -58,7 +58,8 @@ class BubbleGrouperTest {
 
     @Test fun sfxHeuristic() {
         assertTrue(BubbleGrouper.looksLikeSfx(90, 30, inBubble = false, text = "BOOM"))
-        assertFalse(BubbleGrouper.looksLikeSfx(90, 30, inBubble = true, text = "BOOM"))
+        assertFalse(BubbleGrouper.looksLikeSfx(60, 30, inBubble = true, text = "BOOM"))
+        assertTrue(BubbleGrouper.looksLikeSfx(90, 30, inBubble = true, text = "BOOM"))
         assertFalse(BubbleGrouper.looksLikeSfx(30, 30, inBubble = false, text = "Meanwhile, at the castle"))
     }
 
