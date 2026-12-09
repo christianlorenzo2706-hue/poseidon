@@ -62,7 +62,8 @@ class MlKitTranslator : TranslationEngine {
         }
         val t = translator(src, dst)
         return req.texts.map { text ->
-            val p = Placeholders.protect(text, req.glossary)
+            // lettrage en majuscules : ML Kit le laisse souvent tel quel
+            val p = Placeholders.protect(com.poseidon.browser.hermes.Lettering.sentenceCase(text), req.glossary)
             val out = t.translate(p.text).await()
             val r = Placeholders.restore(out, p.tokens)
             // jeton altéré par le moteur : le terme imposé est ajouté pour ne pas perdre le nom propre
