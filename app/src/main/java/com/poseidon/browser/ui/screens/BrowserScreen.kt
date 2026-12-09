@@ -76,6 +76,10 @@ import com.poseidon.browser.adblock.BlockModule
 import com.poseidon.browser.adblock.DomainUtils
 import com.poseidon.browser.tabs.BrowserTab
 import com.poseidon.browser.ui.components.ArianeFloatingButton
+import com.poseidon.browser.ui.reader.BusyOverlay
+import com.poseidon.browser.ui.reader.FallbackDialog
+import com.poseidon.browser.ui.reader.LongPressMenu
+import com.poseidon.browser.ui.reader.ReaderScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -219,6 +223,7 @@ fun BrowserScreen(container: AppContainer, activity: FragmentActivity) {
             Panel.MENU -> MainMenu(
                 container, tab,
                 onPanel = { panel = it },
+                onReader = { panel = null; tab?.let { container.reader.openFromPage(it) } },
                 onShare = { url ->
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
                     activity.startActivity(Intent.createChooser(send, "Partager"))
@@ -227,6 +232,11 @@ fun BrowserScreen(container: AppContainer, activity: FragmentActivity) {
             )
             null -> Unit
         }
+
+        browser.longPress?.let { LongPressMenu(container, it) { browser.longPress = null } }
+        container.reader.fallback?.let { FallbackDialog(container, it) }
+        container.reader.session?.let { ReaderScreen(container, activity, it) }
+        container.reader.busy?.let { BusyOverlay(it) { container.reader.cancelBusy() } }
 
         browser.customView?.let { view ->
             AndroidView(

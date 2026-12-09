@@ -1,5 +1,10 @@
 package com.poseidon.browser.ui.screens
 
+import com.poseidon.browser.reader.FitMode
+import com.poseidon.browser.reader.ReaderMode
+import com.poseidon.browser.reader.ReadingDirection
+import androidx.compose.material.icons.filled.AutoStories
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -74,7 +79,7 @@ import java.util.Date
 
 enum class SettingsPage(val title: String) {
     GENERAL("Général"), ADBLOCK("Bloqueur de publicités"), SECURITY("Protection par verrouillage"),
-    ARIANE("Ariane"), TABS("Onglets et mémoire"), DATA("Cache et données"), ABOUT("À propos")
+    ARIANE("Ariane"), READER("Lecteur d'images"), TABS("Onglets et mémoire"), DATA("Cache et données"), ABOUT("À propos")
 }
 
 @Composable
@@ -88,6 +93,7 @@ fun SettingsPanel(container: AppContainer, activity: FragmentActivity, start: Se
                 SettingRow("Bloqueur de publicités", "Modules, statistiques, listes, liste blanche", Icons.Default.Shield, onClick = { page = SettingsPage.ADBLOCK })
                 SettingRow("Protection par verrouillage", "Code PIN, mot de passe, empreinte", Icons.Default.Lock, onClick = { page = SettingsPage.SECURITY })
                 SettingRow("Ariane", "Retour au sommaire, bouton flottant", Icons.AutoMirrored.Filled.MenuBook, onClick = { page = SettingsPage.ARIANE })
+                SettingRow("Lecteur d'images", "Mode de lecture, sens, ajustement, préchargement", Icons.Default.AutoStories, onClick = { page = SettingsPage.READER })
                 SettingRow("Onglets et mémoire", "Session, mise en veille des onglets", Icons.Default.Memory, onClick = { page = SettingsPage.TABS })
                 SettingRow("Cache et données", "Taille du cache, effacement", Icons.Default.Storage, onClick = { page = SettingsPage.DATA })
                 SettingRow("À propos", "Version, licences, limites connues", Icons.Default.Info, onClick = { page = SettingsPage.ABOUT })
@@ -103,6 +109,7 @@ fun SettingsPanel(container: AppContainer, activity: FragmentActivity, start: Se
                     SettingsPage.ADBLOCK -> AdBlockSettings(container)
                     SettingsPage.SECURITY -> SecuritySettings(container, activity)
                     SettingsPage.ARIANE -> ArianeSettings(container)
+                    SettingsPage.READER -> ReaderSettings(container)
                     SettingsPage.TABS -> TabSettings(container)
                     SettingsPage.DATA -> DataSettings(container)
                     SettingsPage.ABOUT -> AboutSettings(container)
@@ -402,6 +409,46 @@ private fun ArianeSettings(container: AppContainer) {
 }
 
 @Composable
+private fun ReaderSettings(container: AppContainer) {
+    val s = container.browser.settings
+    val repo = container.settings
+    val scope = rememberCoroutineScope()
+    var confirm by remember { mutableStateOf(false) }
+    Text("Ouvrez le lecteur par un appui long sur une image (« Lire en plein écran ») ou par Menu → Mode lecture.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+    SectionTitle("Mode de lecture")
+    ReaderMode.entries.forEach { m ->
+        RadioRow(m.label, s.readerMode == m, if (m == ReaderMode.AUTO) "Défilement continu si les images sont de longues bandes verticales" else null) {
+            scope.launch { repo.setReaderMode(m) }
+        }
+    }
+    SectionTitle("Sens de lecture (mode pages)")
+    ReadingDirection.entries.forEach { d -> RadioRow(d.label, s.readerDirection == d) { scope.launch { repo.setReaderDirection(d) } } }
+    SectionTitle("Ajustement des pages")
+    FitMode.entries.forEach { f ->
+        RadioRow(f.label, s.readerFit == f, if (f == FitMode.AUTO) "Largeur pour les images très hautes, sinon page entière" else null) {
+            scope.launch { repo.setReaderFit(f) }
+        }
+    }
+    SwitchRow("Zones de toucher", "Bords gauche/droit : page précédente/suivante · centre : panneau", s.readerTapZones) { scope.launch { repo.setReaderTapZones(it) } }
+    SectionTitle("Préchargement")
+    Text("Nombre d'images suivantes téléchargées à l'avance (davantage = plus de données et de mémoire).",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+    listOf(0 to "Aucune", 1 to "1", 2 to "2 (recommandé)", 4 to "4").forEach { (n, label) ->
+        RadioRow(label, s.readerPreload == n) { scope.launch { repo.setReaderPreload(n) } }
+    }
+    SectionTitle("Position de lecture")
+    SwitchRow("Mémoriser la position par chapitre", "Jamais pour les onglets privés", s.readerRememberPosition) { scope.launch { repo.setReaderRememberPosition(it) } }
+    SettingRow("Effacer les positions mémorisées", onClick = { confirm = true })
+    if (confirm) {
+        ConfirmDialog("Effacer toutes les positions de lecture ?", onConfirm = {
+            scope.launch { container.db.readerPositions().clear(); container.browser.message("Positions effacées") }
+        }) { confirm = false }
+    }
+    Spacer(Modifier.height(8.dp))
+}
+
+@Composable
 private fun TabSettings(container: AppContainer) {
     val s = container.browser.settings
     val repo = container.settings
@@ -464,7 +511,8 @@ private fun AboutSettings(container: AppContainer) {
         style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
     SectionTitle("Limites de cette version")
     Text(
-        "• Le lecteur plein écran d'images et la traduction Hermès arriveront dans les prochaines versions.\n" +
+        "• La traduction Hermès arrivera dans une prochaine version.\n" +
+            "• Lecteur : les images dessinées dans un <canvas> ou chargées en blob: ne sont pas extractibles (utilisez la capture de l'affichage).\n" +
             "• Les téléchargements de type blob: ou data: ne sont pas pris en charge.\n" +
             "• Caméra, micro et géolocalisation sont refusés aux sites.\n" +
             "• Le blocage se fait par listes de domaines et règles de scripts ; les règles cosmétiques d'EasyList ne sont pas appliquées.",

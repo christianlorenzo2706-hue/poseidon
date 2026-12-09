@@ -52,6 +52,9 @@ import kotlinx.coroutines.launch
 
 data class UiMessage(val text: String, val actionLabel: String? = null, val action: (() -> Unit)? = null)
 
+/** Appui long sur une image et/ou un lien de la page. */
+data class LongPressTarget(val tab: BrowserTab, val imageUrl: String?, val linkUrl: String?)
+
 /**
  * Moteur de navigation : relie les WebView, les onglets, le blocage, Ariane,
  * l'historique, les favoris et les téléchargements. État observable par Compose.
@@ -78,6 +81,9 @@ class BrowserController(
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     var online by mutableStateOf(true)
         private set
+    var longPress by mutableStateOf<LongPressTarget?>(null)
+    /** Appelé au retour du réseau (le lecteur recharge les images en échec). */
+    var onOnline: (() -> Unit)? = null
 
     private val _messages = MutableSharedFlow<UiMessage>(extraBufferCapacity = 16)
     val messages: SharedFlow<UiMessage> = _messages
@@ -157,6 +163,7 @@ class BrowserController(
                 main.post {
                     val wasOffline = !online
                     online = true
+                    if (wasOffline) onOnline?.invoke()
                     if (wasOffline) tabs.tabs.filter { it.error != null }.forEach { t ->
                         t.error = null
                         t.webView?.reload()
@@ -204,11 +211,38 @@ class BrowserController(
             onDownload(url, userAgent, contentDisposition, mimeType, tab.isPrivate)
         }
         installBridge(wv, tab)
+        wv.setOnLongClickListener { handleLongPress(wv, tab) }
         wv.setOnTouchListener { _, ev ->
             if (ev.actionMasked == MotionEvent.ACTION_UP) tab.lastUserGestureAt = System.currentTimeMillis()
             false
         }
         return wv
+    }
+
+    private fun handleLongPress(wv: WebView, tab: BrowserTab): Boolean {
+        val r = wv.hitTestResult
+        return when (r.type) {
+            WebView.HitTestResult.IMAGE_TYPE -> {
+                longPress = LongPressTarget(tab, r.extra, null); true
+            }
+            WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
+                val img = r.extra
+                longPress = LongPressTarget(tab, img, null)
+                val handler = Handler(Looper.getMainLooper()) { m ->
+                    val href = m.data?.getString("url")?.takeIf { it.startsWith("http") }
+                    val cur = longPress
+                    if (href != null && cur != null && cur.tab === tab && cur.imageUrl == img) longPress = cur.copy(linkUrl = href)
+                    true
+                }
+                wv.requestFocusNodeHref(handler.obtainMessage())
+                true
+            }
+            WebView.HitTestResult.SRC_ANCHOR_TYPE -> {
+                val link = r.extra?.takeIf { it.startsWith("http") } ?: return false
+                longPress = LongPressTarget(tab, null, link); true
+            }
+            else -> false
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled", "RequiresFeature")
@@ -501,6 +535,9 @@ class BrowserController(
         fileChooser?.invoke(cb, params) ?: false.also { cb.onReceiveValue(null) }
 
     // ---------------- Téléchargements ----------------
+
+    fun download(url: String, tab: BrowserTab) =
+        onDownload(url, tab.webView?.settings?.userAgentString, null, null, tab.isPrivate)
 
     private fun onDownload(url: String, ua: String?, cd: String?, mime: String?, isPrivate: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&

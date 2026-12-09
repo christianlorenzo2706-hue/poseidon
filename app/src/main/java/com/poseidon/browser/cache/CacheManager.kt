@@ -20,7 +20,7 @@ class CacheManager(private val context: Context) {
     }
 
     /** Vide le cache HTTP des WebView et les fichiers temporaires. À appeler sur le thread principal. */
-    suspend fun clearCache(anyWebView: WebView?) {
+    suspend fun clearCache(anyWebView: WebView?, keepReader: Boolean = false) {
         withContext(Dispatchers.Main) {
             val wv = anyWebView ?: WebView(context.applicationContext)
             wv.clearCache(true)
@@ -29,7 +29,10 @@ class CacheManager(private val context: Context) {
         withContext(Dispatchers.IO) {
             context.cacheDir.listFiles()?.forEach { f ->
                 // Le dossier WebView est géré par clearCache ; on supprime le reste.
-                if (f.name != "WebView") f.deleteRecursively()
+                if (f.name == "WebView") return@forEach
+                // Le lecteur limite lui-même son cache ; on ne le vide pas pendant une lecture.
+                if (keepReader && f.name.startsWith("reader")) return@forEach
+                f.deleteRecursively()
             }
         }
     }
@@ -39,7 +42,7 @@ class CacheManager(private val context: Context) {
         if (maxMb <= 0) return false
         val size = cacheSizeBytes()
         if (size > maxMb * 1024L * 1024L) {
-            clearCache(anyWebView)
+            clearCache(anyWebView, keepReader = true)
             return true
         }
         return false

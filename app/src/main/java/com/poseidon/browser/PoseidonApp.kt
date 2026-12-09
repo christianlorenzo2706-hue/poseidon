@@ -9,6 +9,7 @@ import com.poseidon.browser.browser.DownloadHelper
 import com.poseidon.browser.cache.CacheManager
 import com.poseidon.browser.data.AppDatabase
 import com.poseidon.browser.data.SettingsRepository
+import com.poseidon.browser.reader.ReaderController
 import com.poseidon.browser.security.CredentialStore
 import com.poseidon.browser.security.LockManager
 import com.poseidon.browser.tabs.TabManager
@@ -29,11 +30,13 @@ class AppContainer(app: Application) {
     val downloads = DownloadHelper(app, db.downloads())
     val cache = CacheManager(app)
     val browser = BrowserController(app, scope, db, settings, adBlock, ariane, tabs, downloads, cache, lock)
+    val reader = ReaderController(app, scope, db.readerPositions(), browser, adBlock)
 
     fun start() {
         lock.start()
         adBlock.start()
         browser.start()
+        browser.onOnline = { reader.onOnline() }
     }
 }
 

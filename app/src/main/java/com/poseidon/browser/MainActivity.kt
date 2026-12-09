@@ -57,7 +57,7 @@ class MainActivity : FragmentActivity() {
             snapshotFlow {
                 val s = browser.settings
                 Triple(s.lockEnabled || container.tabs.current?.isPrivate == true, s.keepScreenOn,
-                    browser.fullscreen || browser.customView != null)
+                    browser.fullscreen || browser.customView != null || container.reader.session != null)
             }.collect { (hide, keepOn, immersive) ->
                 applySecure(hide)
                 if (keepOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

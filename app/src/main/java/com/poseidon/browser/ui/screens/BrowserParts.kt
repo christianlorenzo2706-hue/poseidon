@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
@@ -230,7 +231,7 @@ fun HomeScreen(container: AppContainer, tab: BrowserTab, onOpen: (String) -> Uni
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun MainMenu(container: AppContainer, tab: BrowserTab?, onPanel: (Panel) -> Unit, onShare: (String) -> Unit, onDismiss: () -> Unit) {
+fun MainMenu(container: AppContainer, tab: BrowserTab?, onPanel: (Panel) -> Unit, onReader: () -> Unit, onShare: (String) -> Unit, onDismiss: () -> Unit) {
     val browser = container.browser
     val tabs = container.tabs
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -249,6 +250,7 @@ fun MainMenu(container: AppContainer, tab: BrowserTab?, onPanel: (Panel) -> Unit
             }
             Spacer(Modifier.height(8.dp))
             HorizontalDivider()
+            MenuRow(Icons.Default.AutoStories, "Mode lecture (images de la page)", enabled = hasPage && tab?.webView != null) { onReader() }
             MenuRow(Icons.Default.History, "Historique") { onPanel(Panel.HISTORY) }
             MenuRow(Icons.Default.Bookmarks, "Favoris") { onPanel(Panel.BOOKMARKS) }
             MenuRow(Icons.Default.Download, "Téléchargements") { onPanel(Panel.DOWNLOADS) }
