@@ -259,7 +259,8 @@ fun BrowserScreen(container: AppContainer, activity: FragmentActivity) {
         if (showFit && tab != null) FitImageDialog(container, tab) { showFit = false }
         browser.longPress?.let { LongPressMenu(container, it) { browser.longPress = null } }
         container.reader.fallback?.let { FallbackDialog(container, it) }
-        container.reader.session?.let { ReaderScreen(container, activity, it) }
+        // une nouvelle session repart d'un état neuf (pager, position, Hermès)
+        container.reader.session?.let { s -> androidx.compose.runtime.key(s) { ReaderScreen(container, activity, s) } }
         container.reader.busy?.let { BusyOverlay(it) { container.reader.cancelBusy() } }
 
         browser.customView?.let { view ->
