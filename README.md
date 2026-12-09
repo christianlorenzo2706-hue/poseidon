@@ -159,7 +159,17 @@ Les parties logiques (heuristiques d'Ariane, correspondance des filtres, règles
 
 ## Tests réalisés
 
-- 55 tests unitaires JVM : `./gradlew testDebugUnitTest`.
+- **v0.3.0 — Hermès, sur émulateur Android 13 (sans accélération), pages de manga synthétiques** (bulles anglaises, bulles japonaises verticales, onomatopées « BOOM! » / « ドン », cartouche de narration) ouvertes depuis l'appareil, moteur hors ligne ML Kit, cible français :
+  - chaîne complète OCR → traduction → rendu dans la bulle (nettoyage de l'encre d'origine, texte français ajusté dans la forme de la bulle), onomatopées ignorées, cartouche traduit ;
+  - test 7 : mode Automatique, pages suivantes préparées (page 2 déjà traduite à l'arrivée) ; dossier mélangé anglais → japonais : écriture détectée de nouveau sur la page japonaise ;
+  - test 8 : traductions dans les bulles (pas de débordement observé sur les 6 pages) ;
+  - test 9 : « Voir l'original » / « Voir la traduction » dans le panneau (bascule instantanée, sans nouvelle analyse) ;
+  - test 10 : mode avion, modèles installés : traduction hors ligne correcte ;
+  - test 11 : trois appuis rapides de page en page : la page affichée reçoit sa propre traduction, aucun résultat appliqué à la mauvaise page ;
+  - test 12 : page blanche → « Hermès : rien à traduire » ; fichier corrompu → non ouvert, sans plantage ; modèle manquant → message clair ; le lecteur et le navigateur restent utilisables (retour à l'accueil hors ligne) ;
+  - Non testé : moteurs en ligne (pas de clé), vraies pages de sites, téléphone réel, mode webtoon avec Hermès.
+- 86 tests unitaires JVM dont 31 pour Hermès (regroupement des bulles et ordre de lecture, détection des bulles, ajustement du texte, glossaire, clés, file de travail, lettrage en majuscules).
+- Tests des versions précédentes (`./gradlew testDebugUnitTest`) :
   - v0.2.2 (7) : bascules d'isolation (normal, minimal, réactivation progressive une brique à la fois, description), décodage des résultats JavaScript, ressources d'un lecteur de galerie jamais bloquées par les listes embarquées (scripts, CSS et images du CDN) alors que les régies de la même page le sont.
   - v0.2.1 (5) : agents utilisateurs mobile/ordinateur, repli sans version de Chrome, choix par site.
   - v0.1.0 (28) : filtres, modules indépendants, images jamais bloquées, heuristiques Ariane, règles de verrouillage, PBKDF2, barre d'adresse.
