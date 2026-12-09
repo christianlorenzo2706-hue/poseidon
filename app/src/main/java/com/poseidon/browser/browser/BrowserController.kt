@@ -93,7 +93,11 @@ class BrowserController(
     private val docStartSupported by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) }
     private val messageListenerSupported by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) }
     private val pageScript: String by lazy { app.assets.open("js/poseidon.js").bufferedReader().use { it.readText() } }
-    private val desktopScript: String by lazy { app.assets.open("js/desktop.js").bufferedReader().use { it.readText() } }
+    private val desktopScript: String by lazy { asset("js/desktop.js") }
+    private val diagnosticScript: String by lazy { asset("js/diagnostic.js") }
+    private val watchScript: String by lazy { asset("js/diag_watch.js") }
+    private val fitScript: String by lazy { asset("js/fit.js") }
+    private fun asset(name: String) = app.assets.open(name).bufferedReader().use { it.readText() }
     /** Agent utilisateur par défaut de la WebView du téléphone (sert à connaître la version de Chrome). */
     private val webViewDefaultUa: String by lazy { WebSettings.getDefaultUserAgent(app) }
     private val main = Handler(Looper.getMainLooper())
@@ -213,13 +217,19 @@ class BrowserController(
             WebViewCompat.setProfile(wv, PRIVATE_PROFILE)
         }
         tab.desktop = wantsDesktop(tab, DomainUtils.hostOf(tab.url))
-        configure(wv, tab.isPrivate, tab.desktop)
+        configure(wv, tab.isPrivate)
+        applyViewSettings(tab, wv)
+        tab.scriptHandlers.clear()
+        tab.bridgeInstalled = false
         wv.webViewClient = PoseidonWebViewClient(this, tab)
         wv.webChromeClient = PoseidonChromeClient(this, tab)
         wv.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             onDownload(url, userAgent, contentDisposition, mimeType, tab.isPrivate)
         }
-        installBridge(wv, tab)
+        syncScripts(tab, wv)
+        wv.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+            if (r - l != or - ol || b - t != ob - ot) tab.logNative("WebView ${r - l}x${b - t} px (avant ${or - ol}x${ob - ot})")
+        }
         wv.setOnLongClickListener { handleLongPress(wv, tab) }
         wv.setOnTouchListener { _, ev ->
             if (ev.actionMasked == MotionEvent.ACTION_UP) tab.lastUserGestureAt = System.currentTimeMillis()
@@ -251,11 +261,65 @@ class BrowserController(
         return DesktopPolicy.resolve(host, s.desktopDefault, s.desktopHosts, s.mobileHosts)
     }
 
-    private fun applyUa(wv: WebView, desktop: Boolean) {
-        wv.settings.userAgentString = UserAgents.forMode(desktop, webViewDefaultUa)
-        wv.settings.useWideViewPort = true
-        wv.settings.loadWithOverviewMode = true
+    /**
+     * Agent utilisateur et viewport de l'onglet. Mode mobile : comme Chrome Android (viewport du site
+     * respecté, 980 px réduits à l'écran sans balise viewport). Mode ordinateur : UA ordinateur, et
+     * desktop.js (installé seulement dans ce mode) impose 1280 px. Les bascules d'isolation du mode
+     * développeur peuvent remplacer ces valeurs pour l'onglet.
+     */
+    private fun applyViewSettings(tab: BrowserTab, wv: WebView) {
+        val iso = tab.isolation
+        wv.settings.userAgentString = if (iso.nativeUa) webViewDefaultUa else UserAgents.forMode(tab.desktop, webViewDefaultUa)
+        wv.settings.useWideViewPort = iso.wideViewPort
+        wv.settings.loadWithOverviewMode = iso.overviewMode
     }
+
+    /**
+     * Installe ou retire les scripts de début de document selon l'état de l'onglet : script de page
+     * (si non isolé), desktop.js UNIQUEMENT en version pour ordinateur, journal de diagnostic s'il est
+     * actif. Un script retiré ne s'exécute plus dans les documents suivants ; dans le document courant,
+     * le changement de mode recharge la page (aucun observateur ne survit).
+     */
+    @SuppressLint("RequiresFeature", "JavascriptInterface")
+    internal fun syncScripts(tab: BrowserTab, wv: WebView) {
+        val iso = tab.isolation
+        if (messageListenerSupported) {
+            if (iso.pageScript && !tab.bridgeInstalled) {
+                WebViewCompat.addWebMessageListener(wv, "poseidonBridge", setOf("*")) { _: WebView, message: WebMessageCompat, _: Uri, _: Boolean, reply: JavaScriptReplyProxy ->
+                    handleBridgeMessage(tab, message.data, reply)
+                }
+                tab.bridgeInstalled = true
+            } else if (!iso.pageScript && tab.bridgeInstalled) {
+                WebViewCompat.removeWebMessageListener(wv, "poseidonBridge")
+                tab.bridgeInstalled = false
+            }
+        } else if (iso.pageScript && !tab.bridgeInstalled) {
+            wv.addJavascriptInterface(JsBridge(this, tab), "poseidonBridge"); tab.bridgeInstalled = true
+        } else if (!iso.pageScript && tab.bridgeInstalled) {
+            wv.removeJavascriptInterface("poseidonBridge"); tab.bridgeInstalled = false
+        }
+        if (!docStartSupported) return
+        fun toggle(key: String, want: Boolean, script: () -> String) {
+            val h = tab.scriptHandlers[key]
+            if (want && h == null) tab.scriptHandlers[key] = WebViewCompat.addDocumentStartJavaScript(wv, script(), setOf("*"))
+            else if (!want && h != null) { h.remove(); tab.scriptHandlers.remove(key) }
+        }
+        toggle("diag", tab.diagLive) { watchScript }
+        toggle("page", iso.pageScript && messageListenerSupported) { pageScript }
+        toggle("desktop", tab.desktop && iso.desktopScript) { desktopScript }
+    }
+
+    private fun desktopFallbackNeeded(tab: BrowserTab) = tab.desktop && tab.isolation.desktopScript && !docStartSupported
+
+    /** Module de blocage actif pour cet onglet et cette page (réglages + site + isolation du mode développeur). */
+    fun moduleOn(tab: BrowserTab, module: BlockModule, pageHost: String?): Boolean =
+        tab.isolation.moduleOn(module) && adBlock.isActive(module, pageHost)
+
+    private fun pageConfigJson(tab: BrowserTab, pageHost: String?): String = org.json.JSONObject().apply {
+        put("overlay", moduleOn(tab, BlockModule.ANTI_OVERLAY, pageHost))
+        put("clickbait", moduleOn(tab, BlockModule.ANTI_CLICKBAIT, pageHost))
+        put("popup", moduleOn(tab, BlockModule.ANTI_POPUP, pageHost))
+    }.toString()
 
     /** Avant une navigation vers [url] : applique l'agent utilisateur voulu pour ce site. */
     internal fun syncDesktop(tab: BrowserTab, wv: WebView, url: String) {
@@ -265,7 +329,8 @@ class BrowserController(
         val want = wantsDesktop(tab, host)
         if (want != tab.desktop) {
             tab.desktop = want
-            applyUa(wv, want)
+            applyViewSettings(tab, wv)
+            syncScripts(tab, wv)
         }
     }
 
@@ -277,7 +342,8 @@ class BrowserController(
         tab.desktopOverride = on
         tab.desktopOverrideHost = host
         tab.desktop = on
-        applyUa(wv, on)
+        applyViewSettings(tab, wv)
+        syncScripts(tab, wv)
         if (!tab.isPrivate && host != null) scope.launch { settingsRepo.rememberDesktop(host, on) }
         tab.error = null
         tab.bypassCacheOnce = true
@@ -321,14 +387,10 @@ class BrowserController(
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun configure(wv: WebView, isPrivate: Boolean, desktop: Boolean) {
+    private fun configure(wv: WebView, isPrivate: Boolean) {
         wv.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
-            // Comme Chrome : respecte le viewport de la page, ou 980 px réduits à l'écran sans viewport.
-            loadWithOverviewMode = true
-            useWideViewPort = true
-            userAgentString = UserAgents.forMode(desktop, webViewDefaultUa)
             builtInZoomControls = true
             displayZoomControls = false
             setSupportZoom(true)
@@ -345,27 +407,12 @@ class BrowserController(
         wv.overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
     }
 
-    @SuppressLint("RequiresFeature", "JavascriptInterface")
-    private fun installBridge(wv: WebView, tab: BrowserTab) {
-        if (messageListenerSupported) {
-            WebViewCompat.addWebMessageListener(wv, "poseidonBridge", setOf("*")) { _: WebView, message: WebMessageCompat, _: Uri, _: Boolean, reply: JavaScriptReplyProxy ->
-                handleBridgeMessage(tab, message.data, reply)
-            }
-            if (docStartSupported) {
-                WebViewCompat.addDocumentStartJavaScript(wv, pageScript, setOf("*"))
-                WebViewCompat.addDocumentStartJavaScript(wv, desktopScript, setOf("*"))
-            }
-        } else {
-            wv.addJavascriptInterface(JsBridge(this, tab), "poseidonBridge")
-        }
-    }
-
     @SuppressLint("RequiresFeature")
     internal fun handleBridgeMessage(tab: BrowserTab, data: String?, reply: JavaScriptReplyProxy?) {
         data ?: return
         val pageHost = DomainUtils.hostOf(tab.pageUrlForFilter ?: tab.url)
         if (data == "hello") {
-            reply?.postMessage(adBlock.pageConfigJson(pageHost))
+            reply?.postMessage(pageConfigJson(tab, pageHost))
             return
         }
         val kind = data.substringBefore(':')
@@ -376,18 +423,122 @@ class BrowserController(
             "popup" -> BlockModule.ANTI_POPUP
             else -> return
         }
-        if (!adBlock.isActive(module, pageHost)) return
+        if (!moduleOn(tab, module, pageHost)) return
         adBlock.record(pageHost, module, n)
+        tab.logRequest("bloqué par ${module.label} (dans la page) x$n")
         main.post { tab.blockedOnPage += n.toInt() }
     }
 
     /** Injection de secours quand la WebView ne prend pas en charge les scripts de début de document. */
     private fun injectPageScriptIfNeeded(tab: BrowserTab, wv: WebView) {
-        val cfg = adBlock.pageConfigJson(DomainUtils.hostOf(tab.url))
-        if (tab.desktop && !docStartSupported) wv.evaluateJavascript(desktopScript, null)
-        if (!docStartSupported || !messageListenerSupported) {
+        val cfg = pageConfigJson(tab, DomainUtils.hostOf(tab.url))
+        if (desktopFallbackNeeded(tab)) wv.evaluateJavascript(desktopScript, null)
+        if (tab.diagLive && !docStartSupported) wv.evaluateJavascript(watchScript, null)
+        if (tab.isolation.pageScript && (!docStartSupported || !messageListenerSupported)) {
             wv.evaluateJavascript("$pageScript\n;window.__poseidon&&window.__poseidon.configure($cfg);", null)
         }
+    }
+
+    // ---------------- Mode développeur : isolation, diagnostic, ajustement ----------------
+
+    /** Applique des bascules d'isolation à l'onglet puis recharge la page (sans cache) pour les observer. */
+    fun setIsolation(tab: BrowserTab, iso: Isolation) {
+        val wv = tab.webView ?: return
+        tab.isolation = iso
+        applyViewSettings(tab, wv)
+        syncScripts(tab, wv)
+        tab.logNative("Isolation : ${iso.describe()}")
+        tab.bypassCacheOnce = true
+        wv.settings.cacheMode = WebSettings.LOAD_NO_CACHE
+        tab.error = null
+        wv.reload()
+    }
+
+    /** Journal en direct : installé au début de chaque document de l'onglet et dans la page actuelle. */
+    fun setDiagLive(tab: BrowserTab, on: Boolean) {
+        val wv = tab.webView ?: return
+        tab.diagLive = on
+        syncScripts(tab, wv)
+        if (on) {
+            tab.logNative("Journal en direct démarré | WebView ${wv.width}x${wv.height} px")
+            wv.evaluateJavascript(watchScript, null)
+        } else {
+            wv.evaluateJavascript("window.__poseidonDiagWatch&&window.__poseidonDiagWatch.stop();", null)
+        }
+    }
+
+    /** Rapport de diagnostic complet (application + page), lu sans rien modifier à la page. */
+    @SuppressLint("RequiresFeature")
+    fun runDiagnostic(tab: BrowserTab, done: (String) -> Unit) {
+        val wv = tab.webView ?: return done("Aucune page ouverte dans cet onglet.")
+        val host = DomainUtils.hostOf(wv.url ?: tab.url)
+        val st = wv.settings
+        val pkg = try { WebViewCompat.getCurrentWebViewPackage(app) } catch (_: Exception) { null }
+        val dm = app.resources.displayMetrics
+        val native = buildString {
+            appendLine("== Poséidon ${com.poseidon.browser.BuildConfig.VERSION_NAME} — diagnostic d'affichage ==")
+            appendLine("Appareil : ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            appendLine("WebView : ${pkg?.packageName ?: "?"} ${pkg?.versionName ?: "?"}")
+            appendLine("Écran : ${dm.widthPixels}x${dm.heightPixels} px, densité ${dm.density}")
+            @Suppress("DEPRECATION") val scale = wv.scale
+            appendLine("Vue WebView : ${wv.width}x${wv.height} px (= ${(wv.width / dm.density).toInt()}x${(wv.height / dm.density).toInt()} dp), attachée=${wv.isAttachedToWindow}, échelle=${"%.3f".format(scale)}")
+            appendLine("Mode : ${if (tab.desktop) "version pour ordinateur" else "mobile"}${if (tab.isPrivate) ", privé" else ""}")
+            appendLine("Réglages WebView : useWideViewPort=${st.useWideViewPort}, loadWithOverviewMode=${st.loadWithOverviewMode}, textZoom=${st.textZoom}, " +
+                "supportZoom=${st.supportZoom()}, builtInZoomControls=${st.builtInZoomControls}, domStorage=${st.domStorageEnabled}, " +
+                "javaScript=${st.javaScriptEnabled}, layoutAlgorithm=${st.layoutAlgorithm}, cacheMode=${st.cacheMode}, setInitialScale=non utilisé")
+            appendLine("UA configuré : ${st.userAgentString}")
+            appendLine("Isolation : ${tab.isolation.describe()}")
+            val inj = mutableListOf<String>()
+            if (tab.bridgeInstalled) inj += "pont poseidonBridge"
+            tab.scriptHandlers.keys.sorted().forEach { inj += when (it) { "page" -> "poseidon.js (début de document)"; "desktop" -> "desktop.js (début de document)"; "diag" -> "journal en direct"; else -> it } }
+            if (!docStartSupported) inj += "scripts injectés en fin de chargement (WebView sans DOCUMENT_START_SCRIPT)"
+            tab.fitMode?.let { inj += "ajustement d'image : $it" }
+            appendLine("Injections actives : ${inj.ifEmpty { listOf("aucune") }.joinToString(", ")}")
+            appendLine("Modules actifs pour ${host ?: "?"} : " + BlockModule.entries.filter { moduleOn(tab, it, host) }.joinToString { it.label }.ifEmpty { "aucun" })
+            appendLine("Bloqués sur cette page : ${tab.blockedOnPage}")
+        }
+        val requests = synchronized(tab.requestLog) { tab.requestLog.toList() }
+        val events = synchronized(tab.nativeLog) { tab.nativeLog.toList() }
+        wv.evaluateJavascript(diagnosticScript) { raw ->
+            val page = Isolation.unquoteJs(raw).ifBlank { "(script de diagnostic sans résultat : JavaScript indisponible sur cette page ?)" }
+            done(buildString {
+                append(native)
+                appendLine()
+                appendLine(page)
+                appendLine()
+                appendLine("== Évènements côté application (${events.size}) ==")
+                events.takeLast(60).forEach { appendLine(it) }
+                appendLine()
+                appendLine("== Requêtes ${if (tab.diagLive) "de la page (journal en direct)" else "bloquées"} (${requests.size}) ==")
+                if (requests.isEmpty()) appendLine("aucune")
+                requests.takeLast(120).forEach { appendLine(it) }
+            })
+        }
+    }
+
+    /** « Ajuster l'image à l'écran » : mode = original | width | height | auto | fullscreen, ou null pour arrêter. */
+    fun setFit(tab: BrowserTab, mode: String?, done: ((String) -> Unit)? = null) {
+        val wv = tab.webView ?: return
+        tab.fitMode = mode
+        tab.fitHost = if (mode != null) DomainUtils.hostOf(wv.url ?: tab.url) else null
+        if (mode == null) {
+            wv.evaluateJavascript("window.__poseidonFit?window.__poseidonFit.stop():''", null)
+            if (fullscreen) fullscreen = false
+            done?.invoke("Ajustement retiré")
+            return
+        }
+        if (mode == "fullscreen") fullscreen = true
+        // Laisser la vue prendre sa taille plein écran avant de calculer.
+        wv.postDelayed({
+            wv.evaluateJavascript("$fitScript\n;window.__poseidonFit?window.__poseidonFit.apply('$mode'):'{}'") { r -> done?.invoke(Isolation.unquoteJs(r)) }
+        }, if (mode == "fullscreen") 350 else 0)
+    }
+
+    /** Nouveau document du même site (lecteur sur plusieurs pages) : l'ajustement choisi est réappliqué. */
+    private fun reapplyFit(tab: BrowserTab, wv: WebView, url: String) {
+        val mode = tab.fitMode ?: return
+        if (DomainUtils.hostOf(url) != tab.fitHost) { tab.fitMode = null; tab.fitHost = null; return }
+        wv.evaluateJavascript("$fitScript\n;window.__poseidonFit.apply('$mode')", null)
     }
 
     // ---------------- Événements de navigation ----------------
@@ -400,12 +551,18 @@ class BrowserController(
         tab.error = null
         tab.showHome = false
         tab.blockedOnPage = 0
+        tab.pageStartedAt = System.currentTimeMillis()
+        if (!tab.diagLive) synchronized(tab.requestLog) { tab.requestLog.clear() }
+        if (!tab.diagLive) synchronized(tab.nativeLog) { tab.nativeLog.clear() }
+        tab.logNative("onPageStarted $url | WebView ${wv.width}x${wv.height} px")
+        tab.logRequest("=== page $url")
         if (hostChanged) tab.blockedRedirect = null
         updateNav(tab, wv)
     }
 
     fun onPageCommitVisible(tab: BrowserTab, wv: WebView) {
-        if (tab.desktop && !docStartSupported) wv.evaluateJavascript(desktopScript, null)
+        tab.logNative("onPageCommitVisible | WebView ${wv.width}x${wv.height} px")
+        if (desktopFallbackNeeded(tab)) wv.evaluateJavascript(desktopScript, null)
         restoreScroll(tab, wv)
     }
 
@@ -419,7 +576,9 @@ class BrowserController(
         if (url.startsWith("http")) tab.url = url
         wv.title?.takeIf { it.isNotBlank() }?.let { tab.title = it }
         updateNav(tab, wv)
+        tab.logNative("onPageFinished $url | WebView ${wv.width}x${wv.height} px")
         injectPageScriptIfNeeded(tab, wv)
+        reapplyFit(tab, wv, url)
         restoreScroll(tab, wv)
         if (!tab.isPrivate) recordHistory(url, tab.title)
         val s = settings
@@ -435,6 +594,7 @@ class BrowserController(
     }
 
     fun onHistoryUpdated(tab: BrowserTab, wv: WebView, url: String) {
+        tab.logNative("doUpdateVisitedHistory $url | WebView ${wv.width}x${wv.height} px")
         if (url.startsWith("http")) {
             tab.url = url
             tab.pageUrlForFilter = url

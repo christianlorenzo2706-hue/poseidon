@@ -28,10 +28,11 @@ class PoseidonChromeClient(private val c: BrowserController, private val tab: Br
 
     override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
         val pageHost = DomainUtils.hostOf(view.url ?: tab.url)
-        val guard = c.adBlock.isActive(BlockModule.ANTI_POPUP, pageHost)
+        val guard = c.moduleOn(tab, BlockModule.ANTI_POPUP, pageHost)
         if (guard && !isUserGesture) {
             c.adBlock.record(pageHost, BlockModule.ANTI_POPUP)
             tab.blockedOnPage++
+            tab.logRequest("fenêtre BLOQUÉE par Anti-Popup (sans geste)")
             return false
         }
         // WebView temporaire servant uniquement à lire l'adresse demandée par la nouvelle fenêtre.
@@ -45,6 +46,7 @@ class PoseidonChromeClient(private val c: BrowserController, private val tab: Br
                 c.adBlock.record(pageHost, BlockModule.ANTI_POPUP)
                 tab.blockedOnPage++
             } else {
+                tab.logNative("nouvelle fenêtre -> nouvel onglet : $url")
                 c.openInNewTab(url, tab)
             }
             probe.post { probe.destroy() }

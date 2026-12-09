@@ -44,6 +44,33 @@ class BrowserTab(
     /** Le prochain chargement ignore le cache HTTP (changement d'agent utilisateur). */
     var bypassCacheOnce = false
 
+    // ---- Mode développeur (temporaire, jamais enregistré) ----
+    /** Bascules d'isolation de l'onglet. */
+    var isolation by mutableStateOf(com.poseidon.browser.browser.Isolation.NORMAL)
+    /** Journal de diagnostic en direct actif dans cet onglet. */
+    var diagLive by mutableStateOf(false)
+    /** Ajustement manuel de l'image (« Ajuster l'image à l'écran ») et site concerné. */
+    var fitMode by mutableStateOf<String?>(null)
+    var fitHost: String? = null
+    /** Scripts de début de document installés (clé -> poignée de retrait). */
+    val scriptHandlers = HashMap<String, androidx.webkit.ScriptHandler>()
+    var bridgeInstalled = false
+    /** Requêtes bloquées (et, journal en direct actif, autorisées) de la page, les plus récentes en dernier. */
+    val requestLog = ArrayDeque<String>()
+    /** Évènements côté application (taille de la WebView, navigations) pour le diagnostic. */
+    val nativeLog = ArrayDeque<String>()
+    @Volatile var pageStartedAt: Long = System.currentTimeMillis()
+
+    fun logRequest(line: String) = synchronized(requestLog) {
+        requestLog.addLast("+" + (System.currentTimeMillis() - pageStartedAt) + "ms " + line)
+        while (requestLog.size > 300) requestLog.removeFirst()
+    }
+
+    fun logNative(line: String) = synchronized(nativeLog) {
+        nativeLog.addLast("+" + (System.currentTimeMillis() - pageStartedAt) + "ms " + line)
+        while (nativeLog.size > 150) nativeLog.removeFirst()
+    }
+
     /** WebView vivante, ou null si l'onglet est en veille / jamais chargé. */
     var webView: WebView? = null
     /** Historique arrière/avant et état sauvegardés lors de la mise en veille. */

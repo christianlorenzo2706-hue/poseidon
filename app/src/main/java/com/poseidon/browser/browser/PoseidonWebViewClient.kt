@@ -33,9 +33,14 @@ class PoseidonWebViewClient(private val c: BrowserController, private val tab: B
         val pageHost = DomainUtils.hostOf(tab.pageUrlForFilter)
         val accept = request.requestHeaders?.entries?.firstOrNull { it.key.equals("Accept", true) }?.value
         val module = c.adBlock.engine.shouldBlock(FilterEngine.Request(url, pageHost, false, accept)) {
-            c.adBlock.isActive(it, pageHost)
-        } ?: return null
+            c.moduleOn(tab, it, pageHost)
+        }
+        if (module == null) {
+            if (tab.diagLive) tab.logRequest("ok ${request.method} $url")
+            return null
+        }
         c.adBlock.record(pageHost, module)
+        tab.logRequest("BLOQUÉ par ${module.label} : $url")
         main.post { tab.blockedOnPage++ }
         return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
     }
@@ -53,7 +58,7 @@ class PoseidonWebViewClient(private val c: BrowserController, private val tab: B
         val scheme = uri.scheme?.lowercase() ?: return false
         val currentUrl = view.url ?: tab.url
         val pageHost = DomainUtils.hostOf(currentUrl)
-        val redirectGuard = c.adBlock.isActive(BlockModule.ANTI_REDIRECT, pageHost)
+        val redirectGuard = c.moduleOn(tab, BlockModule.ANTI_REDIRECT, pageHost)
 
         if (scheme != "http" && scheme != "https") {
             if (scheme == "about" || scheme == "data" || scheme == "blob" || scheme == "javascript") return false
@@ -79,6 +84,7 @@ class PoseidonWebViewClient(private val c: BrowserController, private val tab: B
         if (block && targetHost != null) {
             c.adBlock.record(pageHost, BlockModule.ANTI_REDIRECT)
             tab.blockedOnPage++
+            tab.logRequest("navigation BLOQUÉE par Anti-Redirect : $url")
             if (!known) tab.blockedRedirect = BlockedRedirect(url, targetHost)
             return true
         }
@@ -116,6 +122,10 @@ class PoseidonWebViewClient(private val c: BrowserController, private val tab: B
 
     override fun onPageFinished(view: WebView, url: String) {
         c.onPageFinished(tab, view, url)
+    }
+
+    override fun onScaleChanged(view: WebView, oldScale: Float, newScale: Float) {
+        tab.logNative("onScaleChanged %.3f -> %.3f".format(oldScale, newScale))
     }
 
     override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {

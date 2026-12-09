@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -79,11 +80,11 @@ import java.util.Date
 
 enum class SettingsPage(val title: String) {
     GENERAL("Général"), ADBLOCK("Bloqueur de publicités"), SECURITY("Protection par verrouillage"),
-    ARIANE("Ariane"), READER("Lecteur d'images"), TABS("Onglets et mémoire"), DATA("Cache et données"), ABOUT("À propos")
+    ARIANE("Ariane"), READER("Lecteur d'images"), TABS("Onglets et mémoire"), DATA("Cache et données"), DEVELOPER("Développeur"), ABOUT("À propos")
 }
 
 @Composable
-fun SettingsPanel(container: AppContainer, activity: FragmentActivity, start: SettingsPage?, onClose: () -> Unit) {
+fun SettingsPanel(container: AppContainer, activity: FragmentActivity, start: SettingsPage?, onOpenDiagnostic: () -> Unit = {}, onClose: () -> Unit) {
     var page by remember { mutableStateOf(start) }
     val current = page
     if (current == null) {
@@ -96,6 +97,7 @@ fun SettingsPanel(container: AppContainer, activity: FragmentActivity, start: Se
                 SettingRow("Lecteur d'images", "Mode de lecture, sens, ajustement, préchargement", Icons.Default.AutoStories, onClick = { page = SettingsPage.READER })
                 SettingRow("Onglets et mémoire", "Session, mise en veille des onglets", Icons.Default.Memory, onClick = { page = SettingsPage.TABS })
                 SettingRow("Cache et données", "Taille du cache, effacement", Icons.Default.Storage, onClick = { page = SettingsPage.DATA })
+                SettingRow("Développeur", "Diagnostic d'affichage, isolation des modules", Icons.Default.Build, onClick = { page = SettingsPage.DEVELOPER })
                 SettingRow("À propos", "Version, licences, limites connues", Icons.Default.Info, onClick = { page = SettingsPage.ABOUT })
             }
         }
@@ -112,6 +114,7 @@ fun SettingsPanel(container: AppContainer, activity: FragmentActivity, start: Se
                     SettingsPage.READER -> ReaderSettings(container)
                     SettingsPage.TABS -> TabSettings(container)
                     SettingsPage.DATA -> DataSettings(container)
+                    SettingsPage.DEVELOPER -> DeveloperSettings(container, onOpenDiagnostic)
                     SettingsPage.ABOUT -> AboutSettings(container)
                 }
             }
@@ -512,6 +515,21 @@ private fun DataSettings(container: AppContainer) {
             }
         }) { confirm = null }
     }
+}
+
+@Composable
+private fun DeveloperSettings(container: AppContainer, onOpenDiagnostic: () -> Unit) {
+    val s = container.browser.settings
+    val scope = rememberCoroutineScope()
+    SwitchRow("Mode développeur", "Ajoute « Diagnostic d'affichage » au menu. Sert à comprendre pourquoi une page s'affiche autrement que dans Chrome.",
+        checked = s.developerMode) { v -> scope.launch { container.settings.setDeveloperMode(v) } }
+    SettingRow("Diagnostic de l'onglet actuel", "Mesures des images et du viewport, réglages WebView, injections, requêtes bloquées, bascules d'isolation",
+        Icons.Default.Build, enabled = container.tabs.current?.webView != null, onClick = onOpenDiagnostic)
+    Text(
+        "Le diagnostic lit la page sans la modifier. Les bascules d'isolation ne concernent que l'onglet actuel, " +
+            "sont temporaires (jamais enregistrées) et rechargent la page pour comparer.",
+        style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+    )
 }
 
 @Composable

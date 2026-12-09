@@ -57,6 +57,7 @@ data class AppSettings(
     val readerTapZones: Boolean = true,
     /** « Version pour ordinateur » par défaut pour les sites sans choix mémorisé. */
     val desktopDefault: Boolean = false,
+    val developerMode: Boolean = false,
     val desktopHosts: Set<String> = emptySet(),
     val mobileHosts: Set<String> = emptySet()
 ) {
@@ -100,6 +101,7 @@ class SettingsRepository(private val context: Context) {
         val readerRemember = booleanPreferencesKey("reader_remember")
         val readerTapZones = booleanPreferencesKey("reader_tap_zones")
         val desktopDefault = booleanPreferencesKey("desktop_default")
+        val developerMode = booleanPreferencesKey("developer_mode")
         val desktopHosts = stringSetPreferencesKey("desktop_hosts")
         val mobileHosts = stringSetPreferencesKey("mobile_hosts")
     }
@@ -138,6 +140,7 @@ class SettingsRepository(private val context: Context) {
             readerRememberPosition = p[K.readerRemember] ?: d.readerRememberPosition,
             readerTapZones = p[K.readerTapZones] ?: d.readerTapZones,
             desktopDefault = p[K.desktopDefault] ?: d.desktopDefault,
+            developerMode = p[K.developerMode] ?: d.developerMode,
             desktopHosts = p[K.desktopHosts] ?: emptySet(),
             mobileHosts = p[K.mobileHosts] ?: emptySet()
         )
@@ -186,6 +189,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setReaderRememberPosition(v: Boolean) = set(K.readerRemember, v)
     suspend fun setReaderTapZones(v: Boolean) = set(K.readerTapZones, v)
     suspend fun setDesktopDefault(v: Boolean) = set(K.desktopDefault, v)
+    suspend fun setDeveloperMode(v: Boolean) = set(K.developerMode, v)
     suspend fun rememberDesktop(host: String, desktop: Boolean) = context.dataStore.edit {
         val (d, m) = com.poseidon.browser.browser.DesktopPolicy.remember(host, desktop, it[K.desktopHosts] ?: emptySet(), it[K.mobileHosts] ?: emptySet())
         it[K.desktopHosts] = d

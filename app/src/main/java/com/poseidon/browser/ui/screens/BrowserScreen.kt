@@ -83,7 +83,7 @@ import com.poseidon.browser.ui.reader.ReaderScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-enum class Panel { TABS, HISTORY, BOOKMARKS, DOWNLOADS, SHIELD, SETTINGS, ARIANE_QUICK, MENU }
+enum class Panel { TABS, HISTORY, BOOKMARKS, DOWNLOADS, SHIELD, SETTINGS, ARIANE_QUICK, MENU, DIAGNOSTIC }
 
 data class Suggestion(val title: String, val url: String, val bookmark: Boolean)
 
@@ -96,6 +96,7 @@ fun BrowserScreen(container: AppContainer, activity: FragmentActivity) {
     val tab: BrowserTab? = tabs.current
     var panel by remember { mutableStateOf<Panel?>(null) }
     var settingsStart by remember { mutableStateOf<SettingsPage?>(null) }
+    var showFit by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf(TextFieldValue("")) }
     val snackbar = remember { SnackbarHostState() }
@@ -187,6 +188,17 @@ fun BrowserScreen(container: AppContainer, activity: FragmentActivity) {
                         onMoved = { x, y -> scope.launch { container.settings.setArianePosition(x, y) } }
                     )
                 }
+                if (tab != null && (tab.diagLive || !tab.isolation.isNormal) && !editing) {
+                    // Diagnostic en cours dans cet onglet : accès direct au rapport.
+                    Surface(
+                        onClick = { panel = Panel.DIAGNOSTIC },
+                        color = MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(50),
+                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp).alpha(0.85f)
+                    ) {
+                        Text(if (tab.isolation.isNormal) "Diagnostic ●" else "Diagnostic ● isolé",
+                            style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                    }
+                }
                 if (immersive) {
                     IconButton(
                         onClick = { browser.fullscreen = false },
@@ -218,12 +230,14 @@ fun BrowserScreen(container: AppContainer, activity: FragmentActivity) {
             Panel.BOOKMARKS -> BookmarksPanel(container, onOpen = { browser.submit(it); panel = null }) { panel = null }
             Panel.DOWNLOADS -> DownloadsPanel(container, activity) { panel = null }
             Panel.SHIELD -> ShieldSheet(container, tab, onOpenSettings = { settingsStart = SettingsPage.ADBLOCK; panel = Panel.SETTINGS }) { panel = null }
-            Panel.SETTINGS -> SettingsPanel(container, activity, settingsStart) { panel = null; settingsStart = null }
+            Panel.SETTINGS -> SettingsPanel(container, activity, settingsStart, onOpenDiagnostic = { settingsStart = null; panel = Panel.DIAGNOSTIC }) { panel = null; settingsStart = null }
+            Panel.DIAGNOSTIC -> DiagnosticPanel(container, tab) { panel = null }
             Panel.ARIANE_QUICK -> ArianeQuickSheet(container, tab, onOpenSettings = { settingsStart = SettingsPage.ARIANE; panel = Panel.SETTINGS }) { panel = null }
             Panel.MENU -> MainMenu(
                 container, tab,
                 onPanel = { panel = it },
                 onReader = { panel = null; tab?.let { container.reader.openFromPage(it) } },
+                onFit = { panel = null; showFit = true },
                 onShare = { url ->
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
                     activity.startActivity(Intent.createChooser(send, "Partager"))
@@ -233,6 +247,7 @@ fun BrowserScreen(container: AppContainer, activity: FragmentActivity) {
             null -> Unit
         }
 
+        if (showFit && tab != null) FitImageDialog(container, tab) { showFit = false }
         browser.longPress?.let { LongPressMenu(container, it) { browser.longPress = null } }
         container.reader.fallback?.let { FallbackDialog(container, it) }
         container.reader.session?.let { ReaderScreen(container, activity, it) }

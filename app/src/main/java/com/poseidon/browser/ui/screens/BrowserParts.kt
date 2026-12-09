@@ -33,6 +33,8 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.FitScreen
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
@@ -232,7 +234,7 @@ fun HomeScreen(container: AppContainer, tab: BrowserTab, onOpen: (String) -> Uni
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun MainMenu(container: AppContainer, tab: BrowserTab?, onPanel: (Panel) -> Unit, onReader: () -> Unit, onShare: (String) -> Unit, onDismiss: () -> Unit) {
+fun MainMenu(container: AppContainer, tab: BrowserTab?, onPanel: (Panel) -> Unit, onReader: () -> Unit, onFit: () -> Unit, onShare: (String) -> Unit, onDismiss: () -> Unit) {
     val browser = container.browser
     val tabs = container.tabs
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -252,6 +254,10 @@ fun MainMenu(container: AppContainer, tab: BrowserTab?, onPanel: (Panel) -> Unit
             Spacer(Modifier.height(8.dp))
             HorizontalDivider()
             MenuRow(Icons.Default.AutoStories, "Mode lecture (images de la page)", enabled = hasPage && tab?.webView != null) { onReader() }
+            MenuCheckRow(Icons.Default.FitScreen, "Ajuster l'image à l'écran", checked = tab?.fitMode != null, enabled = hasPage && tab?.webView != null) { onFit() }
+            if (browser.settings.developerMode) {
+                MenuRow(Icons.Default.Build, "Diagnostic d'affichage", enabled = tab?.webView != null) { onPanel(Panel.DIAGNOSTIC) }
+            }
             MenuCheckRow(Icons.Default.Computer, "Version pour ordinateur", checked = tab?.desktop == true, enabled = hasPage && tab?.webView != null) {
                 tab?.let { t -> browser.setDesktop(t, !t.desktop) }
                 onDismiss()
