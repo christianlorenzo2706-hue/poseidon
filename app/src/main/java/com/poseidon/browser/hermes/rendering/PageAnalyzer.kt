@@ -74,8 +74,8 @@ class PageAnalyzer(private val patchDir: File) {
     /** Fenêtre autour du texte, réduite à ~500 px de côté, puis remplissage (BubbleDetector). */
     private fun detectBubble(info: ImageInfo, d: BitmapRegionDecoder?, textBox: Box, cs: Int): BubbleDetector.Result {
         // la bulle peut être bien plus haute ou large que le texte (deux lignes dans une grande bulle) : fenêtre carrée
-        val d = (maxOf(textBox.width, textBox.height) * 1.3f + cs * 6).toInt()
-        val window = textBox.inflate(d, d).clamp(info.width, info.height)
+        val pad = (maxOf(textBox.width, textBox.height) * 1.3f + cs * 6).toInt()
+        val window = textBox.inflate(pad, pad).clamp(info.width, info.height)
         var sample = 1
         while (maxOf(window.width, window.height) / sample > 1100) sample *= 2
         val bmp = try { decodeRegion(info, d, window, sample) } catch (_: Exception) { null } ?: return BubbleDetector.Result(null, emptyList(), 255)
@@ -106,7 +106,9 @@ class PageAnalyzer(private val patchDir: File) {
      */
     fun cleanPatch(info: ImageInfo, g: TextGroup, name: String): Pair<Box, File>? {
         val cs = g.lines.map { it.charSize }.sorted()[g.lines.size / 2]
-        val region = g.textBox.inflate((cs * 0.35f).toInt() + 2, (cs * 0.35f).toInt() + 2).clamp(info.width, info.height)
+        // dans une bulle, marge large (la boîte OCR rogne parfois la première lettre) : le masque reste limité à l'intérieur
+        val m = if (g.inBubble) cs else (cs * 0.35f).toInt()
+        val region = g.textBox.inflate(m + 2, (cs * 0.5f).toInt() + 2).let { r -> g.bubble?.let { b -> Box(maxOf(r.left, b.left), maxOf(r.top, b.top), minOf(r.right, b.right), minOf(r.bottom, b.bottom)) } ?: r }.clamp(info.width, info.height)
         if (region.width <= 2 || region.height <= 2) return null
         var sample = 1
         while ((region.width / sample).toLong() * (region.height / sample) > 1_500_000L) sample *= 2
@@ -156,7 +158,7 @@ class PageAnalyzer(private val patchDir: File) {
     fun fit(text: String, g: TextGroup, pageWidth: Int): TextFitter.Fit {
         val cs = g.lines.map { it.charSize }.sorted()[g.lines.size / 2]
         val min = minFontSize(pageWidth)
-        val max = maxOf(min, cs * 1.15f)
+        val max = maxOf(min, cs * 1.45f)
         val p = Paint(paint)
         return TextFitter.fit(text, area(g), min, max) { s, size -> p.textSize = size; p.measureText(s) }
     }
