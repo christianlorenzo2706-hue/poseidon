@@ -93,6 +93,12 @@ Plus de détails : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Les parties logiques (heuristiques d'Ariane, correspondance des filtres, règles de verrouillage, barre d'adresse) n'ont aucune dépendance Android et sont couvertes par des tests unitaires.
 
+## Tests réalisés
+
+- 28 tests unitaires JVM (filtres, modules indépendants, images jamais bloquées, heuristiques Ariane, règles de verrouillage, PBKDF2, barre d'adresse) : `./gradlew testDebugUnitTest`.
+- Vérifié sur émulateur Android 13 : démarrage, accueil, menu, réglages, activation d'un code PIN, verrouillage à l'extinction de l'écran, rejet d'un mauvais code, déverrouillage avec le bon code, récupération après arrêt du moteur de rendu.
+- **Non vérifié sur appareil** : le rendu de pages web (l'émulateur de test, sans accélération matérielle et avec une WebView ancienne, fait planter le moteur de rendu y compris pour l'application WebView Shell de Google). Le blocage réel (réseau, popups, redirections, overlays, clics invisibles), Ariane sur de vraies pages et la biométrie doivent donc être confirmés sur un téléphone réel.
+
 ## Compilation
 
 Prérequis : JDK 17, Android SDK (plateforme 35, build-tools 35).

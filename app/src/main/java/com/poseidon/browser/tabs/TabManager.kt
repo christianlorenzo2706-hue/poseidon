@@ -249,6 +249,10 @@ class TabManager(private val sessionDao: TabSessionDao) {
             val tab = BrowserTab(id = s.id, isPrivate = false, initialUrl = s.url, initialTitle = s.title)
             tab.pendingScrollY = s.scrollY
             tab.suspended = true
+            s.arianeUrl?.let { u ->
+                val a = com.poseidon.browser.ariane.ArianeDetector.analyze(u)
+                a.host?.let { h -> tab.arianeMemory = com.poseidon.browser.ariane.ArianeResolver.TabMemory(h, a.seriesSlug, u, u) }
+            }
             tabs.add(tab)
         }
         val sel = saved.indexOfFirst { it.selected }.coerceAtLeast(0)
